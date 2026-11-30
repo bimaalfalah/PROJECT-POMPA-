@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Data Project Pompa, SPK &amp; Lembar Laporan</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .manual-highlight { background-color: #fef9c3; border-color: #eab308; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #print-area, #print-area * { visibility: visible !important; }
+      #print-area {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 12mm !important;
+        background: #ffffff !important;
+        box-shadow: none !important;
+      }
+      .no-print { display: none !important; }
+      @page { size: A4 portrait; margin: 8mm; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm no-print"></div>
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white shadow-sm no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-sm tracking-tight">SPK</div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold leading-tight">Data Sheet Project Pompa &amp; Motor</h1>
+          <p class="text-xs text-slate-300">Input Multi-Unit Bertingkat, Perintah Kerja (SPK), Lembar Laporan &amp; Ekspor Excel</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="import-excel-input" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium border border-slate-700 transition">
+          <span>Impor Excel (.xlsx)</span>
+          <input id="import-excel-input" type="file" accept=".xlsx,.xls" class="hidden" />
+        </label>
+        <button id="btn-export-excel" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
+          <span>Ekspor ke Excel (.xlsx)</span>
+        </button>
+        <button id="btn-reset-data" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+          <span>Reset Data Awal</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 flex items-center gap-1 overflow-x-auto">
+      <button type="button" data-tab="input" class="tab-btn px-4 py-3 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap">
+        Input &amp; Edit Data
+      </button>
+      <button type="button" data-tab="daftar" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap">
+        Daftar Project &amp; Cetak SPK/Laporan
+      </button>
+      <button type="button" data-tab="rekap" class="tab-btn px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap">
+        Rekap Project
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 py-6 no-print">
+
+    <!-- TAB 1: INPUT & EDIT -->
+    <section id="tab-input" class="space-y-6">
+      <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs sm:text-sm text-blue-900 leading-relaxed">
+        <span class="font-semibold">Alur Input Multi-Unit:</span>
+        (1) Isi <strong>Identitas Project</strong> satu kali &rarr;
+        (2) Klik <strong>+ Tambah Unit Pompa</strong> untuk mengisi beberapa jenis pompa sekaligus dalam satu project (atau hapus unit yang tidak diperlukan) &rarr;
+        (3) Untuk <code>CDF/ALF/EA/EF/EFK</code>, <strong>Daya Final</strong> otomatis terisi; untuk <code>IS/CPS/EBARA</code>, pilih <strong>Kode Motor</strong> lalu <strong>Motor/Daya</strong>.
+      </div>
+
+      <form id="project-form" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <h2 id="form-title" class="text-base font-bold text-slate-900">Tambah Project &amp; Unit Pompa Baru</h2>
+          <button id="btn-cancel-edit" type="button" class="hidden px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700">
+            Batal Edit
+          </button>
+        </div>
+
+        <!-- Identitas Project -->
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">1. Identitas Project / SPK</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label for="f-id-project" class="block text-xs font-medium text-slate-700 mb-1">ID Project <span class="text-rose-600">*</span></label>
+              <div class="flex gap-1.5">
+                <input id="f-id-project" type="text" list="existing-project-ids" required placeholder="Contoh: PRJ-059" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <button id="btn-next-id" type="button" title="Buat ID Project berikutnya" class="px-2.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Auto</button>
+              </div>
+              <datalist id="existing-project-ids"></datalist>
+            </div>
+            <div>
+              <label for="f-nama-project" class="block text-xs font-medium text-slate-700 mb-1">Nama Project <span class="text-rose-600">*</span></label>
+              <input id="f-nama-project" type="text" required placeholder="Contoh: RSUD KOTA DEPOK" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="f-klien" class="block text-xs font-medium text-slate-700 mb-1">Klien / Lokasi <span class="text-rose-600">*</span></label>
+              <input id="f-klien" type="text" required placeholder="Contoh: PT. KARYA MANDIRI" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label for="f-tanggal" class="block text-xs font-medium text-slate-700 mb-1">Tanggal <span class="text-rose-600">*</span></label>
+              <input id="f-tanggal" type="date" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Daftar Unit Pompa & Motor Dinamis -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">2. Spesifikasi Pompa &amp; Motor (Dropdown Bertingkat)</h3>
+              <p id="unit-count-label" class="text-xs text-slate-500 mt-0.5">1 unit pompa siap diisi</p>
+            </div>
+            <button id="btn-add-unit" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold transition">
+              <span>+ Tambah Unit Pompa</span>
+            </button>
+          </div>
+
+          <div id="unit-items-container" class="space-y-4"></div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-slate-100">
+          <button id="btn-reset-form" type="button" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Bersihkan Form
+          </button>
+          <button id="btn-save-row" type="submit" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-sm font-semibold text-white shadow-sm transition">
+            Simpan ke Data Project
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- TAB 2: DAFTAR PROJECT & CETAK -->
+    <section id="tab-daftar" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+          <input id="filter-search" type="search" placeholder="Cari ID Project, Nama Project, Klien, atau Pompa..." class="w-full sm:w-72 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <select id="filter-status" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+            <option value="">Semua Status</option>
+          </select>
+          <select id="filter-jenis" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+            <option value="">Semua Jenis</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+          <button id="view-grouped-btn" type="button" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm">Per ID Project (SPK)</button>
+          <button id="view-flat-btn" type="button" class="px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900">Semua Baris (Excel)</button>
+        </div>
+      </div>
+
+      <div id="daftar-count-info" class="text-xs text-slate-500 px-1"></div>
+
+      <div id="grouped-container" class="space-y-4"></div>
+
+      <div id="flat-container" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <table class="min-w-full text-xs text-left">
+          <thead class="bg-slate-100 text-slate-700 uppercase font-semibold border-b border-slate-200">
+            <tr>
+              <th class="px-3 py-2.5">ID</th>
+              <th class="px-3 py-2.5">Nama Project</th>
+              <th class="px-3 py-2.5">Klien</th>
+              <th class="px-3 py-2.5">Tanggal</th>
+              <th class="px-3 py-2.5">Jenis</th>
+              <th class="px-3 py-2.5">Jml</th>
+              <th class="px-3 py-2.5">Pompa</th>
+              <th class="px-3 py-2.5">Motor/Daya Final</th>
+              <th class="px-3 py-2.5">Head</th>
+              <th class="px-3 py-2.5">Capasitas</th>
+              <th class="px-3 py-2.5">Status</th>
+              <th class="px-3 py-2.5 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="flat-table-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: REKAP PROJECT -->
+    <section id="tab-rekap" class="hidden space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Total Project Unik</p>
+          <p id="stat-unique-projects" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Total Item Pompa</p>
+          <p id="stat-total-rows" class="text-2xl font-bold text-blue-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Item On Progress</p>
+          <p id="stat-on-progress" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Item Selesai</p>
+          <p id="stat-selesai" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-900 mb-3">Rekap Berdasarkan Status Project</h3>
+          <div id="rekap-status-list" class="space-y-2.5"></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-900 mb-3">Rekap Berdasarkan Jenis Aplikasi / Pompa</h3>
+          <div id="rekap-jenis-list" class="space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Confirm Delete Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+      <h3 class="text-base font-bold text-slate-900">Konfirmasi</h3>
+      <p id="confirm-message" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel" type="button" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">Batal</button>
+        <button id="confirm-ok" type="button" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-sm font-semibold text-white">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print Preview Modal (SPK & Lembar Laporan) -->
+  <div id="print-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 overflow-y-auto p-3 sm:p-6">
+    <div class="max-w-4xl mx-auto space-y-3">
+      <div class="bg-slate-800 text-white rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print shadow-lg">
+        <div class="flex items-center gap-2">
+          <span id="print-modal-title" class="text-sm font-semibold">Pratinjau Dokumen</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-switch-spk" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-600">Mode SPK</button>
+          <button id="btn-switch-laporan" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-600">Mode Laporan</button>
+          <button id="btn-do-print" type="button" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white">Cetak / Simpan PDF</button>
+          <button id="btn-close-print" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-600 hover:bg-rose-500 text-white">Tutup</button>
+        </div>
+      </div>
+
+      <div id="print-area" class="bg-white rounded-xl shadow-2xl p-6 sm:p-10 text-slate-900"></div>
+    </div>
+  </div>
+
+  <script>
+    const INITIAL_BUNDLE = {"jenis": ["ELECTRIC", "DIESEL", "JOCKEY", "BOOSTER VSD", "BOOSTER NON VSD", "TRANSFER BASE PLATE VSD", "TRANSFER BASE PLATE NON VSD", "TRANSFER", "FILTER", "POMPA AIR BERSIH", "RAW WATER", "SUMPIT", "SAWAGE", "DEEPWELL", "POMPA LIMBAH", "SHALLOWWELL", "LAINNYA"], "jumlah_pompa": ["1 POMPA", "2 POMPA", "3 POMPA"], "motor_map": {"ELECTRIC": ["0,37 KW", "0,55 KW", "0,75 KW", "1,1 KW", "1,5 KW", "2,2 KW", "2,4 KW", "3 KW", "4 KW", "5,5 KW", "7,5 KW", "11 KW", "15 KW", "18,5 KW", "22 KW", "30 KW", "37 KW", "45 KW", "55 KW", "75 KW", "90 KW", "110 KW", "132 KW", "160 KW", "200 KW", "250 KW", "315 KW"], "DIESEL": ["ISUZU 4 JB 1T", "CUMMINS 4BT", "CUMMINS 6 BT 130", "CUMMINS 6 BT 180", "CTA 6 BT 245", "LTAA 6 BT 325"], "OTHER": ["OTHER/ LAINNYA"]}, "pompa_manual_motor": {"IS": ["IS 50-32-160", "IS 50-32-200", "IS 50-32-260", "IS 50-40-160", "IS 50-40-200", "IS 50-40-260", "IS 50-40-320", "IS 65-50-130", "IS 65-50-160", "IS 65-50-200", "IS 65-50-260", "IS 65-50-320", "IS 80-65-130", "IS 80-65-160", "IS 80-65-200", "IS 80-65-260", "IS 80-65-320", "IS 100-80-160", "IS 100-80-200", "IS 100-80-260", "IS 100-80-320", "IS 125-100-200", "IS 125-100-315", "IS 125-100-320"], "EBARA": ["EBARA 50x40 FSHA", "EBARA 65x50 FSHA", "EBARA 65x50 FSJA", "EBARA 80x65 FSGA", "EBARA 80x65 FSHA", "EBARA 80x65 FSJA", "EBARA 80x65 FSKA", "EBARA 100x65 FSKA", "EBARA 100x80 FSGA", "EBARA 100x80 FSHA", "EBARA 100x80 FSJA", "EBARA 100x80 FSGCA", "EBARA 100x80 FSHCA", "EBARA 125x100 FSJCA", "EBARA 125x100 FSKA", "EBARA 125x100 FSLA", "EBARA 150x100 FSKA", "EBARA 150x100 FSNA", "EBARA 150x125 FSHA", "EBARA 150x125 FSJA", "EBARA 150x125 FSKA", "EBARA 150x125 FSLA", "EBARA 200x150 FSHA", "EBARA 200x150 FSJA", "EBARA 200x150FSKA", "EBARA 200x150 FSLA", "EBARA 200x150 FSNA", "EBARA 250x200 FSLA", "EBARA 250x200 FSNA"], "CPS": ["CPS 100-80-240", "CPS 125-80-210", "CPS 125-80-270", "CPS 125-80-370", "CPS 150-100-250", "CPS 150-100-310", "CPS 150-100-375", "CPS 200-125-230", "CPS 200-125-290", "CPS 200-150-400", "CPS 300-250-420", "CPS 350-300-390", "CPS 350-300-445"]}, "pompa_auto_daya": {"CDF 4": [{"pompa": "CDF 4-2", "daya": "0,37 KW"}, {"pompa": "CDF 4-3", "daya": "0,55 KW"}, {"pompa": "CDF 4-4", "daya": "0,75 KW"}, {"pompa": "CDF 4-5", "daya": "1,1 KW"}, {"pompa": "CDF 4-6", "daya": "1,1 KW"}, {"pompa": "CDF 4-7", "daya": "1,5 KW"}, {"pompa": "CDF 4-8", "daya": "1,5 KW"}, {"pompa": "CDF 4-10", "daya": "2,2 KW"}, {"pompa": "CDF 4-12", "daya": "2,2 KW"}, {"pompa": "CDF 4-14", "daya": "3,0 KW"}, {"pompa": "CDF 4-16", "daya": "3,0 KW"}, {"pompa": "CDF 4-19", "daya": "4,0 KW"}, {"pompa": "CDF 4-22", "daya": "4,0 KW"}], "ALF 2": [{"pompa": "ALF 2-20", "daya": "0,37 KW"}, {"pompa": "ALF 2-30", "daya": "0,55 KW"}, {"pompa": "ALF 2-40", "daya": "0,55 KW"}, {"pompa": "ALF 2-50", "daya": "0,55 KW"}, {"pompa": "ALF 2-60", "daya": "0,75 KW"}], "ALF 4": [{"pompa": "ALF 4-20", "daya": "0,55 KW"}, {"pompa": "ALF 4-30", "daya": "0,55 KW"}, {"pompa": "ALF 4-40", "daya": "0,75 KW"}, {"pompa": "ALF 4-50", "daya": "1,1 KW"}, {"pompa": "ALF 4-60", "daya": "1,1 KW"}], "ALF 8": [{"pompa": "ALF 8-10", "daya": "0,75 KW"}, {"pompa": "ALF 8-20", "daya": "0,75 KW"}, {"pompa": "ALF 8-30", "daya": "1,1 KW"}, {"pompa": "ALF 8-40", "daya": "1,5 KW"}, {"pompa": "ALF 8-50", "daya": "2,2 KW"}], "CDF 8": [{"pompa": "CDF 8-2/1", "daya": "0,75 KW"}, {"pompa": "CDF 8-2", "daya": "0,75 KW"}, {"pompa": "CDF 8-3", "daya": "1,1 KW"}, {"pompa": "CDF 8-4", "daya": "1,5 KW"}, {"pompa": "CDF 8-5", "daya": "2,2 KW"}, {"pompa": "CDF 8-6", "daya": "2,2 KW"}, {"pompa": "CDF 8-8", "daya": "3,0 KW"}, {"pompa": "CDF 8-10", "daya": "4,0 KW"}, {"pompa": "CDF 8-12", "daya": "4,0 KW"}, {"pompa": "CDF 8-14", "daya": "5,5 KW"}, {"pompa": "CDF 8-16", "daya": "5,5 KW"}, {"pompa": "CDF 8-18", "daya": "7,5 KW"}, {"pompa": "CDF 8-20", "daya": "7,5 KW"}], "ALF 12": [{"pompa": "ALF 12-10", "daya": "0,75 KW"}, {"pompa": "ALF 12-20", "daya": "1,2 KW"}, {"pompa": "ALF 12-30", "daya": "1,8 KW"}, {"pompa": "ALF 12-40", "daya": "2,4 KW"}, {"pompa": "ALF 12-50", "daya": "3,0 KW"}], "ALF 16": [{"pompa": "ALF 16-10", "daya": "1,1 KW"}, {"pompa": "ALF 16-20", "daya": "2,2 KW"}, {"pompa": "ALF 16-30", "daya": "3,0 KW"}, {"pompa": "ALF 16-40", "daya": "4,0 KW"}], "ALF 20": [{"pompa": "ALF 20-10", "daya": "1,1 KW"}, {"pompa": "ALF 20-20", "daya": "2,2 KW"}, {"pompa": "ALF 20-30", "daya": "4,0 KW"}, {"pompa": "ALF 20-40", "daya": "4,4 KW"}], "CDF 12": [{"pompa": "CDF 12-2", "daya": "1,5 KW"}, {"pompa": "CDF 12-3", "daya": "2,2 KW"}, {"pompa": "CDF 12-4", "daya": "3,0 KW"}, {"pompa": "CDF 12-5", "daya": "3,0 KW"}, {"pompa": "CDF 12-6", "daya": "4,0 KW"}, {"pompa": "CDF 12-7", "daya": "5,5 KW"}, {"pompa": "CDF 12-8", "daya": "5,5 KW"}, {"pompa": "CDF 12-9", "daya": "5,5 KW"}, {"pompa": "CDF 12-10", "daya": "7,5 KW"}, {"pompa": "CDF 12-12", "daya": "7,5 KW"}, {"pompa": "CDF 12-14", "daya": "11 KW"}, {"pompa": "CDF 12-16", "daya": "11 KW"}, {"pompa": "CDF 12-18", "daya": "11 KW"}], "EA": [{"pompa": "EA-0,5 (A)(T)", "daya": "0,37 KW"}, {"pompa": "EA-10 (A)(T)", "daya": "0,75 KW"}, {"pompa": "EA-20 (A)(T)", "daya": "1,5 KW"}, {"pompa": "EA-30T", "daya": "2,2 KW"}, {"pompa": "EA-50T", "daya": "3,7 KW"}, {"pompa": "EA-75T", "daya": "5,5 KW"}], "EF": [{"pompa": "EF-0,5 (A)(T)", "daya": "0,37 KW"}, {"pompa": "EF-10 (A)(T)", "daya": "0,75 KW"}, {"pompa": "EF-20 (A)(T)", "daya": "1,5 KW"}, {"pompa": "EF-30T", "daya": "2,2 KW"}, {"pompa": "EF-50T", "daya": "3,7 KW"}, {"pompa": "EF-75T", "daya": "5,5 KW"}, {"pompa": "EF-100T", "daya": "7,5 KW"}, {"pompa": "EF-150T", "daya": "11 KW"}], "CDF 16": [{"pompa": "CDF 16-2", "daya": "2,2 KW"}, {"pompa": "CDF 16-3", "daya": "3,0 KW"}, {"pompa": "CDF 16-4", "daya": "4,0 KW"}, {"pompa": "CDF 16-5", "daya": "5,5 KW"}, {"pompa": "CDF 16-6", "daya": "5,5 KW"}, {"pompa": "CDF 16-7", "daya": "7,5 KW"}, {"pompa": "CDF 16-8", "daya": "7,5 KW"}, {"pompa": "CDF 16-10", "daya": "11 KW"}, {"pompa": "CDF 16-12", "daya": "11 KW"}, {"pompa": "CDF 16-14", "daya": "15 KW"}, {"pompa": "CDF 16-16", "daya": "15 KW"}], "EFK": [{"pompa": "EFK-05 (A)(T)", "daya": "0,37 KW"}, {"pompa": "EFK-10 (A)(T)", "daya": "0,75 KW"}, {"pompa": "EFK-20 (A)(T)", "daya": "1,5 KW"}, {"pompa": "EFK-30T", "daya": "2,2 KW"}, {"pompa": "EFK-50T", "daya": "3,7 KW"}, {"pompa": "EFK-75T", "daya": "5,5 KW"}], "CDF 20": [{"pompa": "CDF 20-1", "daya": "1,1 KW"}, {"pompa": "CDF 20-2", "daya": "2,2 KW"}, {"pompa": "CDF 20-3", "daya": "4,0 KW"}, {"pompa": "CDF 20-4", "daya": "5,5 KW"}, {"pompa": "CDF 20-5", "daya": "5,5 KW"}, {"pompa": "CDF 20-6", "daya": "7,5 KW"}, {"pompa": "CDF 20-7", "daya": "7,5 KW"}, {"pompa": "CDF 20-8", "daya": "11 KW"}, {"pompa": "CDF 20-10", "daya": "11 KW"}, {"pompa": "CDF 20-12", "daya": "15 KW"}, {"pompa": "CDF 20-14", "daya": "15 KW"}, {"pompa": "CDF 20-17", "daya": "18,5 KW"}], "CDF 32": [{"pompa": "CDF 32-10-1", "daya": "1,5 KW"}, {"pompa": "CDF 32-10", "daya": "2,2 KW"}, {"pompa": "CDF 32-20-2", "daya": "3,0 KW"}, {"pompa": "CDF 32-20", "daya": "4,0 KW"}, {"pompa": "CDF 32-30-2", "daya": "5,5 KW"}, {"pompa": "CDF 32-30", "daya": "5,5 KW"}, {"pompa": "CDF 32-40-2", "daya": "7,5 KW"}, {"pompa": "CDF 32-40", "daya": "7,5 KW"}, {"pompa": "CDF 32-50-2", "daya": "11 KW"}, {"pompa": "CDF 32-50", "daya": "11 KW"}, {"pompa": "CDF 32-60-2", "daya": "11 KW"}, {"pompa": "CDF 32-60", "daya": "11 KW"}, {"pompa": "CDF 32-70-2", "daya": "15 KW"}, {"pompa": "CDF 32-70-2", "daya": "15 KW"}, {"pompa": "CDF 32-80-2", "daya": "15 KW"}, {"pompa": "CDF 32-80", "daya": "15 KW"}, {"pompa": "CDF 32-90-2", "daya": "18,5 KW"}, {"pompa": "CDF 32-90", "daya": "18,5 KW"}, {"pompa": "CDF 32-100-2", "daya": "18,5 KW"}, {"pompa": "CDF 32-100", "daya": "18,5 KW"}, {"pompa": "CDF 32-110-2", "daya": "22 KW"}, {"pompa": "CDF 32-110", "daya": "22 KW"}, {"pompa": "CDF 32-120-2", "daya": "22 KW"}, {"pompa": "CDF 32-120", "daya": "22 KW"}, {"pompa": "CDF 32-130-2", "daya": "30 KW"}, {"pompa": "CDF 32-130", "daya": "30 KW"}, {"pompa": "CDF 32-140-2", "daya": "30 KW"}, {"pompa": "CDF 32-140", "daya": "30 KW"}, {"pompa": "CDF 32-150-2", "daya": "30 KW"}, {"pompa": "CDF 32-150", "daya": "30 KW"}, {"pompa": "CDF 32-160-2", "daya": "30 KW"}, {"pompa": "CDF 32-160", "daya": "30 KW"}], "CDF 42": [{"pompa": "CDF 42-10-1", "daya": "3,0 KW"}, {"pompa": "CDF 42-10", "daya": "4,0 KW"}, {"pompa": "CDF 42-20-2", "daya": "5,5 KW"}, {"pompa": "CDF 42-20", "daya": "7,5 KW"}, {"pompa": "CDF 42-30-2", "daya": "11 KW"}, {"pompa": "CDF 42-30", "daya": "11 KW"}, {"pompa": "CDF 42-40-2", "daya": "15 KW"}, {"pompa": "CDF 42-40", "daya": "15 KW"}, {"pompa": "CDF 42-50-2", "daya": "18,5 KW"}, {"pompa": "CDF 42-50", "daya": "18,5 KW"}, {"pompa": "CDF 42-60-2", "daya": "22 KW"}, {"pompa": "CDF 42-60", "daya": "22 KW"}, {"pompa": "CDF 42-70-2", "daya": "30 KW"}, {"pompa": "CDF 42-70", "daya": "30 KW"}, {"pompa": "CDF 42-80-2", "daya": "30 KW"}, {"pompa": "CDF 42-80", "daya": "30 KW"}, {"pompa": "CDF 42-90-2", "daya": "30 KW"}, {"pompa": "CDF 42-90", "daya": "37 KW"}, {"pompa": "CDF 42-100-2", "daya": "37 KW"}, {"pompa": "CDF 42-100", "daya": "37 KW"}, {"pompa": "CDF 42-110-2", "daya": "45 KW"}, {"pompa": "CDF 42-110", "daya": "45 KW"}, {"pompa": "CDF 42-120-2", "daya": "45 KW"}, {"pompa": "CDF 42-120", "daya": "45 KW"}, {"pompa": "CDF 42-130-2", "daya": "45 KW"}], "CDF 65": [{"pompa": "CDF 65-10-1", "daya": "4,0 KW"}, {"pompa": "CDF 65-10", "daya": "5,5 KW"}, {"pompa": "CDF 65-20-2", "daya": "7,5 KW"}, {"pompa": "CDF 65-20-1", "daya": "11 KW"}, {"pompa": "CDF 65-20", "daya": "11 KW"}, {"pompa": "CDF 65-30-2", "daya": "15 KW"}, {"pompa": "CDF 65-30-1", "daya": "15 KW"}, {"pompa": "CDF 65-30", "daya": "18,5 KW"}, {"pompa": "CDF 65-40-2", "daya": "18,5 KW"}, {"pompa": "CDF 65-40-1", "daya": "22 KW"}, {"pompa": "CDF 65-40", "daya": "22 KW"}, {"pompa": "CDF 65-50-2", "daya": "30 KW"}, {"pompa": "CDF 65-50-1", "daya": "30 KW"}, {"pompa": "CDF 65-50", "daya": "30 KW"}, {"pompa": "CDF 65-60-2", "daya": "30 KW"}, {"pompa": "CDF 65-60-1", "daya": "37 KW"}, {"pompa": "CDF 65-60", "daya": "37 KW"}, {"pompa": "CDF 65-70-2", "daya": "37 KW"}, {"pompa": "CDF 65-70-1", "daya": "37 KW"}, {"pompa": "CDF 65-70", "daya": "45 KW"}, {"pompa": "CDF 65-80-2", "daya": "45 KW"}, {"pompa": "CDF 65-80-1", "daya": "45 KW"}], "CDF 85": [{"pompa": "CDF 85-10-1", "daya": "5,5 KW"}, {"pompa": "CDF 85-10", "daya": "7,5 KW"}, {"pompa": "CDF 85-20-2", "daya": "11 KW"}, {"pompa": "CDF 85-20", "daya": "15 KW"}, {"pompa": "CDF 85-30-2", "daya": "18,5 KW"}, {"pompa": "CDF 85-30", "daya": "22 KW"}, {"pompa": "CDF 85-40-2", "daya": "30 KW"}, {"pompa": "CDF 85-40", "daya": "30 KW"}, {"pompa": "CDF 85-50-2", "daya": "37 KW"}, {"pompa": "CDF 85-50", "daya": "37 KW"}, {"pompa": "CDF 85-60-2", "daya": "45 KW"}, {"pompa": "CDF 85-60", "daya": "45 KW"}]}, "kode_pompa": ["IS", "CPS", "EBARA", "CDF 4", "CDF 8", "CDF 12", "CDF 16", "CDF 20", "CDF 32", "CDF 42", "CDF 65", "CDF 85", "ALF 2", "ALF 4", "ALF 8", "ALF 12", "ALF 16", "ALF 20", "EA", "EF", "EFK", "LAINNYA"], "kode_motor": ["ELECTRIC", "DIESEL", "OTHER"], "status": ["Penawaran", "On Progress", "Revisi", "Selesai", "Batal"], "projects": [{"id_project": "PRJ-001", "nama_project": "PEMBANGUNAN PERPUSTAKAAN BUKIT TINGGI", "klien": "CV. CAKRAWALA PERKASA", "tanggal": "2026-01-02", "jenis": "TRANSFER BASE PLATE NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "4 KW", "motor_final": "4 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/1/5", "head": "40 METER", "capasitas": "150 LPM"}, {"id_project": "PRJ-002", "nama_project": "PROYEK PETERONGAN OFFICE EXTENSION", "klien": "PT. SRI RATU", "tanggal": "2026-10-02", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "On Progress", "catatan": "", "head": "40 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-002", "nama_project": "PROYEK PETERONGAN OFFICE EXTENSION", "klien": "PT. SRI RATU", "tanggal": "2026-10-02", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 8", "pompa": "CDF 8-4", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "On Progress", "catatan": "", "head": "35 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-002", "nama_project": "PROYEK PETERONGAN OFFICE EXTENSION", "klien": "PT. SRI RATU", "tanggal": "2026-10-02", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EA", "pompa": "EA-20 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "On Progress", "catatan": "", "head": "15 METER", "capasitas": "60 LPM"}, {"id_project": "PRJ-003", "nama_project": "PROYEK PETERONGAN OFFICE EXTENSION", "klien": "PT. SRI RATU", "tanggal": "2026-10-02", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "On Progress", "catatan": "", "head": "80 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-003", "nama_project": "PROYEK PETERONGAN OFFICE EXTENSION", "klien": "PT. SRI RATU", "tanggal": "2026-10-02", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "On Progress", "catatan": "", "head": "80 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-003", "nama_project": "PROYEK PETERONGAN OFFICE EXTENSION", "klien": "PT. SRI RATU", "tanggal": "2026-10-02", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-19", "kode_motor": "", "motor_input": "", "motor_final": "4,0 KW", "status": "On Progress", "catatan": "", "head": "90 METER", "capasitas": "30 GPM"}, {"id_project": "PRJ-004", "nama_project": "LSI SUMBER CIREBON", "klien": "PT. DWIWAHANA HANDAYAPRIMA", "tanggal": "2026-09-03", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "55 KW", "motor_final": "55 KW", "status": "On Progress", "catatan": "", "head": "9 BAR", "capasitas": "500 GPM"}, {"id_project": "PRJ-004", "nama_project": "LSI SUMBER CIREBON", "klien": "PT. DWIWAHANA HANDAYAPRIMA", "tanggal": "2026-09-03", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "On Progress", "catatan": "", "head": "9 BAR", "capasitas": "500 GPM"}, {"id_project": "PRJ-005", "nama_project": "MALL KEDIRI", "klien": "PT. SRITANAYA MEGATAMA", "tanggal": "2026-09-04", "jenis": "POMPA LIMBAH", "jumlah_pompa": "2 POMPA", "kode_pompa": "EFK", "pompa": "EFK-10 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "0,75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/17", "head": "10 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-005", "nama_project": "MALL KEDIRI", "klien": "PT. SRITANAYA MEGATAMA", "tanggal": "2026-09-04", "jenis": "POMPA LIMBAH", "jumlah_pompa": "2 POMPA", "kode_pompa": "EFK", "pompa": "EFK-10 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "0,75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/17", "head": "10 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-006", "nama_project": "RUMAH SAKIT SANTA MARIA", "klien": "PT. SAKA PROPERTINDO PERKASA", "tanggal": "2026-02-05", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/6", "head": "55 METER", "capasitas": "150 LPM"}, {"id_project": "PRJ-006", "nama_project": "RUMAH SAKIT SANTA MARIA", "klien": "PT. SAKA PROPERTINDO PERKASA", "tanggal": "2026-02-05", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/6", "head": "55 METER", "capasitas": "150 LPM"}, {"id_project": "PRJ-007", "nama_project": "TATA JABAR PURWAKARTA", "klien": "PT. PRANATA RIZKI SENTOSA", "tanggal": "2026-10-05", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "EBARA", "pompa": "EBARA 100x65 FSKA", "kode_motor": "OTHER", "motor_input": "TECO 75 KW", "motor_final": "TECO 75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/3", "head": "105 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-007", "nama_project": "TATA JABAR PURWAKARTA", "klien": "PT. PRANATA RIZKI SENTOSA", "tanggal": "2026-10-05", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "LAINNYA", "pompa": "CR 10-18", "kode_motor": "OTHER", "motor_input": "7,5 KW", "motor_final": "7,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/3", "head": "132 METER", "capasitas": "50 GPM"}, {"id_project": "PRJ-008", "nama_project": "RUMAH DINAS MA SUNTER", "klien": "PT. SULTAN SUKSES MANDIRI", "tanggal": "2026-04-06", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/31", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-008", "nama_project": "RUMAH DINAS MA SUNTER", "klien": "PT. SULTAN SUKSES MANDIRI", "tanggal": "2026-04-06", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/31", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-008", "nama_project": "RUMAH DINAS MA SUNTER", "klien": "PT. SULTAN SUKSES MANDIRI", "tanggal": "2026-04-06", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-19", "kode_motor": "", "motor_input": "", "motor_final": "4,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/31", "head": "110 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-009", "nama_project": "RUMAH SAKIT SANTA MARIA", "klien": "PT. SAKA PROPERTINDO PERKASA", "tanggal": "2026-01-08", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 8", "pompa": "CDF 8-4", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/6", "head": "25 METER", "capasitas": "150 LPM"}, {"id_project": "PRJ-009", "nama_project": "RUMAH SAKIT SANTA MARIA", "klien": "PT. SAKA PROPERTINDO PERKASA", "tanggal": "2026-01-08", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 8", "pompa": "CDF 8-4", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/6", "head": "25 METER", "capasitas": "150 LPM"}, {"id_project": "PRJ-010", "nama_project": "BPPM GONTOR", "klien": "BPPM GONTOR", "tanggal": "2026-07-06", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "55 KW", "motor_final": "55 KW", "status": "On Progress", "catatan": "", "head": "75 METER", "capasitas": "500-750 GPM"}, {"id_project": "PRJ-010", "nama_project": "BPPM GONTOR", "klien": "BPPM GONTOR", "tanggal": "2026-07-06", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "On Progress", "catatan": "", "head": "75 METER", "capasitas": "500-750 GPM"}, {"id_project": "PRJ-010", "nama_project": "BPPM GONTOR", "klien": "BPPM GONTOR", "tanggal": "2026-07-06", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-14", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "On Progress", "catatan": "", "head": "95 METER", "capasitas": "20 GPM"}, {"id_project": "PRJ-010", "nama_project": "BPPM GONTOR", "klien": "BPPM GONTOR", "tanggal": "2026-07-06", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "On Progress", "catatan": "", "head": "40 METER", "capasitas": "150 LPM"}, {"id_project": "PRJ-011", "nama_project": "MALL KEDIRI", "klien": "PT. SRITANAYA MEGATAMA", "tanggal": "2026-07-07", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "CPS", "pompa": "CPS 200-125-290", "kode_motor": "DIESEL", "motor_input": "CTA 6 BT 245", "motor_final": "CTA 6 BT 245", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/27", "head": "120 METER", "capasitas": "1000 GPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "CPS", "pompa": "CPS 150-100-375", "kode_motor": "ELECTRIC", "motor_input": "200 KW", "motor_final": "200 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "18,5 BAR", "capasitas": "750 GPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "CPS", "pompa": "CPS 150-100-375", "kode_motor": "DIESEL", "motor_input": "LTAA 6 BT 325", "motor_final": "LTAA 6 BT 325", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "18,5 BAR", "capasitas": "750 GPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 8", "pompa": "CDF 8-20", "kode_motor": "", "motor_input": "", "motor_final": "7,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "19,5 BAR", "capasitas": "15 GPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 20", "pompa": "CDF 20-10", "kode_motor": "", "motor_input": "", "motor_final": "11 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "11 BAR", "capasitas": "350 LPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-3", "kode_motor": "", "motor_input": "", "motor_final": "0,55 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "1,5 BAR", "capasitas": "88 LPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "SHALLOWWELL", "jumlah_pompa": "2 POMPA", "kode_pompa": "LAINNYA", "pompa": "SJ 8-25", "kode_motor": "OTHER", "motor_input": "4 KW", "motor_final": "4 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "6 BAR", "capasitas": "100 LPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "SHALLOWWELL", "jumlah_pompa": "2 POMPA", "kode_pompa": "LAINNYA", "pompa": "SJ 8-25", "kode_motor": "OTHER", "motor_input": "4 KW", "motor_final": "4 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "6 BAR", "capasitas": "100 LPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "SAWAGE", "jumlah_pompa": "2 POMPA", "kode_pompa": "EF", "pompa": "EF-20 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "1,5 BAR", "capasitas": "3 m3/h"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EA", "pompa": "EA-20 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "1,5 BAR", "capasitas": "3 m3/h"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EF", "pompa": "EF-20 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "1,5 BAR", "capasitas": "3 m3/h"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 16", "pompa": "CDF 16-10", "kode_motor": "", "motor_input": "", "motor_final": "11 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "11 BAR", "capasitas": "283 LPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-3", "kode_motor": "", "motor_input": "", "motor_final": "0,55 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "1,5 BAR", "capasitas": "96 LPM"}, {"id_project": "PRJ-012", "nama_project": "UNDIP", "klien": "WIKA", "tanggal": "2025-10-20", "jenis": "FILTER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 65-50-160", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/15", "head": "3 BAR", "capasitas": "400 LPM"}, {"id_project": "PRJ-013", "nama_project": "SINGKAWANG", "klien": "PT. ANEKA TATA SARANA- PT. NANDO GARDA PUTRA, KSO", "tanggal": "2026-09-07", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-12", "kode_motor": "", "motor_input": "", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/10/21", "head": "70 METER", "capasitas": "100 Lt/Min"}, {"id_project": "PRJ-013", "nama_project": "SINGKAWANG", "klien": "PT. ANEKA TATA SARANA- PT. NANDO GARDA PUTRA, KSO", "tanggal": "2026-09-07", "jenis": "BOOSTER NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-3", "kode_motor": "", "motor_input": "", "motor_final": "0,55 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/10/21", "head": "20 METER", "capasitas": "30 Lit/Min"}, {"id_project": "PRJ-013", "nama_project": "SINGKAWANG", "klien": "PT. ANEKA TATA SARANA- PT. NANDO GARDA PUTRA, KSO", "tanggal": "2026-09-07", "jenis": "POMPA AIR BERSIH", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "2,2 KW", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/10/21", "head": "40 METER", "capasitas": "60 Lit/Min"}, {"id_project": "PRJ-013", "nama_project": "SINGKAWANG", "klien": "PT. ANEKA TATA SARANA- PT. NANDO GARDA PUTRA, KSO", "tanggal": "2026-09-07", "jenis": "SHALLOWWELL", "jumlah_pompa": "1 POMPA", "kode_pompa": "LAINNYA", "pompa": "SJ 8-25", "kode_motor": "OTHER", "motor_input": "4 KW", "motor_final": "4 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/10/21", "head": "100 METER", "capasitas": "100 Lit/Min"}, {"id_project": "PRJ-014", "nama_project": "PT. ANABATI KHARISMA MULIA", "klien": "PT. ANABATI KHARISMA MULIA", "tanggal": "2026-04-08", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EF", "pompa": "EF-30T", "kode_motor": "", "motor_input": "", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/24", "head": "15 METER", "capasitas": "40 GPM"}, {"id_project": "PRJ-014", "nama_project": "PT. ANABATI KHARISMA MULIA", "klien": "PT. ANABATI KHARISMA MULIA", "tanggal": "2026-04-08", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EF", "pompa": "EF-20 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/24", "head": "15 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-015", "nama_project": "PUSDIKLAKAR CIRACAS", "klien": "CV. BUKIT MAS", "tanggal": "2026-09-08", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 32", "pompa": "CDF 32-60", "kode_motor": "", "motor_input": "", "motor_final": "11 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/10/19", "head": "85 METER", "capasitas": "400 LPM"}, {"id_project": "PRJ-016", "nama_project": "FLAT MANDIRI PANCORAN", "klien": "APIK-ILC KSO", "tanggal": "2026-07-09", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "On Progress", "catatan": "", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-016", "nama_project": "FLAT MANDIRI PANCORAN", "klien": "APIK-ILC KSO", "tanggal": "2026-07-09", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "On Progress", "catatan": "", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-016", "nama_project": "FLAT MANDIRI PANCORAN", "klien": "APIK-ILC KSO", "tanggal": "2026-07-09", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-14", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "On Progress", "catatan": "", "head": "110 METER", "capasitas": "10 GPM"}, {"id_project": "PRJ-017", "nama_project": "SMPN 15 TEBET", "klien": "PT. ADHI PERSADA GEDUNG", "tanggal": "2026-06-05", "jenis": "SAWAGE", "jumlah_pompa": "2 POMPA", "kode_pompa": "LAINNYA", "pompa": "EBARA 65 DF", "kode_motor": "OTHER", "motor_input": "1,5 KW", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/6", "head": "10 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-018", "nama_project": "MANDIRI FLAT JUANDA", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/31", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-018", "nama_project": "MANDIRI FLAT JUANDA", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/31", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-018", "nama_project": "MANDIRI FLAT JUANDA", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-14", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/31", "head": "110 METER", "capasitas": "10 GPM"}, {"id_project": "PRJ-019", "nama_project": "MANDIRI FLAT JUANDA", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "4 KW", "motor_final": "4 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/31", "head": "35 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-019", "nama_project": "MANDIRI FLAT JUANDA", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "2,2 KW", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/31", "head": "25 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-019", "nama_project": "MANDIRI FLAT JUANDA", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "FILTER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "1,5 KW", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/31", "head": "20 METER", "capasitas": "50 LPM"}, {"id_project": "PRJ-019", "nama_project": "MANDIRI FLAT JUANDA", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EA", "pompa": "EA-20 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/31", "head": "15 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-019", "nama_project": "MANDIRI FLAT JUANDA", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EA", "pompa": "EA-20 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/31", "head": "15 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-019", "nama_project": "MANDIRI FLAT JUANDA", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EA", "pompa": "EA-20 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "1,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/31", "head": "15 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-020", "nama_project": "FLAT MANDIRI PANCORAN", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "4 KW", "motor_final": "4 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/3", "head": "35 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-020", "nama_project": "FLAT MANDIRI PANCORAN", "klien": "APIK-ILC KSO", "tanggal": "2026-06-09", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "2,2 KW", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/3", "head": "25 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-021", "nama_project": "PT. SANBIO LABORATORIES", "klien": "PT. SANBIO LABORATORIES", "tanggal": "2026-06-08", "jenis": "LAINNYA", "jumlah_pompa": "1 POMPA", "kode_pompa": "LAINNYA", "pompa": "ARD 65-60/2", "kode_motor": "OTHER", "motor_input": "18,5 KW", "motor_final": "18,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/15", "head": "50 METER", "capasitas": "250 GPM"}, {"id_project": "PRJ-022", "nama_project": "PABRIK DECORUMA FUNITURE", "klien": "PT. JAGAT BAJA PRIMA UTAMA", "tanggal": "2026-02-10", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/29", "head": "90 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-022", "nama_project": "PABRIK DECORUMA FUNITURE", "klien": "PT. JAGAT BAJA PRIMA UTAMA", "tanggal": "2026-02-10", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/29", "head": "90 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-022", "nama_project": "PABRIK DECORUMA FUNITURE", "klien": "PT. JAGAT BAJA PRIMA UTAMA", "tanggal": "2026-02-10", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/29", "head": "100 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-023", "nama_project": "KARYA BAHARI SUNTER", "klien": "PT. GITA AGUNG PRATAMA", "tanggal": "2026-04-13", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "45 KW", "motor_final": "45 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/5/21", "head": "80 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-023", "nama_project": "KARYA BAHARI SUNTER", "klien": "PT. GITA AGUNG PRATAMA", "tanggal": "2026-04-13", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-14", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/5/21", "head": "90 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-024", "nama_project": "PT. ANABATI KHARISMA MULIA", "klien": "PT. ANABATI KHARISMA MULIA", "tanggal": "2026-04-13", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EF", "pompa": "EF-30T", "kode_motor": "", "motor_input": "", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/5/22", "head": "15 METER", "capasitas": "40 GPM"}, {"id_project": "PRJ-025", "nama_project": "PRESISI 6 POLRI", "klien": "KSO. APG-KANTA", "tanggal": "2026-11-13", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "ELECTRIC", "motor_input": "110 KW", "motor_final": "110 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/24", "head": "110 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-025", "nama_project": "PRESISI 6 POLRI", "klien": "KSO. APG-KANTA", "tanggal": "2026-11-13", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 180", "motor_final": "CUMMINS 6 BT 180", "status": "On Progress", "catatan": "", "head": "110 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-025", "nama_project": "PRESISI 6 POLRI", "klien": "KSO. APG-KANTA", "tanggal": "2026-11-13", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-22", "kode_motor": "", "motor_input": "", "motor_final": "4,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/24", "head": "120 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-026", "nama_project": "PT. RAPID PLAST INDONESIA", "klien": "PT. KARYA TEKNIK PROTEKSI", "tanggal": "2026-04-14", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/27", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-026", "nama_project": "PT. RAPID PLAST INDONESIA", "klien": "PT. KARYA TEKNIK PROTEKSI", "tanggal": "2026-04-14", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 180", "motor_final": "CUMMINS 6 BT 180", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/27", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-026", "nama_project": "PT. RAPID PLAST INDONESIA", "klien": "PT. KARYA TEKNIK PROTEKSI", "tanggal": "2026-04-14", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/4/27", "head": "110 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-027", "nama_project": "PROGO", "klien": "PT. TIKKA INDAH SEJAHTERA", "tanggal": "2026-04-02", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "45 KW", "motor_final": "45 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/9", "head": "80 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-027", "nama_project": "PROGO", "klien": "PT. TIKKA INDAH SEJAHTERA", "tanggal": "2026-04-02", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "ISUZU 4 JB 1T", "motor_final": "ISUZU 4 JB 1T", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/9", "head": "80 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-027", "nama_project": "PROGO", "klien": "PT. TIKKA INDAH SEJAHTERA", "tanggal": "2026-04-02", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/9", "head": "95 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-028", "nama_project": "PEMBANGUNAN PERPUSTAKAAN BUKIT TINGGI", "klien": "CV. CAKRAWALA PERKASA", "tanggal": "2026-01-15", "jenis": "BOOSTER NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-6", "kode_motor": "", "motor_input": "", "motor_final": "1,1 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/1/5", "head": "30 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-029", "nama_project": "SURVEYOR SURABAYA", "klien": "PT. MEDIACIPTA PERKASA MANDIRI", "tanggal": "2026-01-13", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "45 KW", "motor_final": "45 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/2/24", "head": "75 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-029", "nama_project": "SURVEYOR SURABAYA", "klien": "PT. MEDIACIPTA PERKASA MANDIRI", "tanggal": "2026-01-13", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "ISUZU 4 JB 1T", "motor_final": "ISUZU 4 JB 1T", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/2/24", "head": "75 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-029", "nama_project": "SURVEYOR SURABAYA", "klien": "PT. MEDIACIPTA PERKASA MANDIRI", "tanggal": "2026-01-13", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-14", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/2/24", "head": "85 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-030", "nama_project": "DYNAPLAST CIBITUNG", "klien": "PT. KARYA TEKNIK PROTEKSI", "tanggal": "2026-10-17", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/2", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-030", "nama_project": "DYNAPLAST CIBITUNG", "klien": "PT. KARYA TEKNIK PROTEKSI", "tanggal": "2026-10-17", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 180", "motor_final": "CUMMINS 6 BT 180", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/2", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-030", "nama_project": "DYNAPLAST CIBITUNG", "klien": "PT. KARYA TEKNIK PROTEKSI", "tanggal": "2026-10-17", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/2", "head": "110 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-031", "nama_project": "UIN SYARIF HIDAYATULLAH", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-08-19", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "EBARA", "pompa": "EBARA 125x100 FSJCA", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/9/22", "head": "80 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-031", "nama_project": "UIN SYARIF HIDAYATULLAH", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-08-19", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "EBARA", "pompa": "EBARA 125x100 FSJCA", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/9/22", "head": "80 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-031", "nama_project": "UIN SYARIF HIDAYATULLAH", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-08-19", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/9/22", "head": "90 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-031", "nama_project": "UIN SYARIF HIDAYATULLAH", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-08-19", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "EBARA", "pompa": "EBARA 50x40 FSHA", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/9/22", "head": "50 METER", "capasitas": "70 LPM"}, {"id_project": "PRJ-031", "nama_project": "UIN SYARIF HIDAYATULLAH", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-08-19", "jenis": "BOOSTER NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "LAINNYA", "pompa": "EBARA GS 32-125.1", "kode_motor": "ELECTRIC", "motor_input": "2,2 KW", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/9/22", "head": "30 METER", "capasitas": "150 LPM"}, {"id_project": "PRJ-032", "nama_project": "POLTEK MADIUN", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-01-19", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/13", "head": "80 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-032", "nama_project": "POLTEK MADIUN", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-01-19", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/13", "head": "80 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-032", "nama_project": "POLTEK MADIUN", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-01-19", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/13", "head": "90 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-033", "nama_project": "POLTEK MADIUN", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-01-19", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "4 KW", "motor_final": "4 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/13", "head": "35 METER", "capasitas": "140 LPM"}, {"id_project": "PRJ-033", "nama_project": "POLTEK MADIUN", "klien": "PT. MEGA BINTANG ABADI", "tanggal": "2026-01-19", "jenis": "BOOSTER NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "2,2 KW", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/13", "head": "30 METER", "capasitas": "130 LPM"}, {"id_project": "PRJ-034", "nama_project": "PRESISI 6 POLRI", "klien": "KSO. APG-KANTA", "tanggal": "2026-11-19", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRM 2026/11/24", "head": "45 METER", "capasitas": "125 LPM"}, {"id_project": "PRJ-034", "nama_project": "PRESISI 6 POLRI", "klien": "KSO. APG-KANTA", "tanggal": "2026-11-19", "jenis": "RAW WATER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "2,2 KW", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRM 2026/11/24", "head": "25 METER", "capasitas": "125 LPM"}, {"id_project": "PRJ-034", "nama_project": "PRESISI 6 POLRI", "klien": "KSO. APG-KANTA", "tanggal": "2026-11-19", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 12", "pompa": "CDF 12-3", "kode_motor": "", "motor_input": "", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRM 2026/11/24", "head": "20 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-035", "nama_project": "MALL KEDIRI", "klien": "PT. SRITANAYA MEGATAMA", "tanggal": "2026-05-20", "jenis": "POMPA LIMBAH", "jumlah_pompa": "2 POMPA", "kode_pompa": "EFK", "pompa": "EFK-10 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "0,75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/4", "head": "10 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-036", "nama_project": "ITB BANDUNG", "klien": "CV. ARAKANINDO UTAMA", "tanggal": "2026-10-20", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-19", "kode_motor": "", "motor_input": "", "motor_final": "4,0 KW", "status": "On Progress", "catatan": "", "head": "110 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-037", "nama_project": "PT. ANABATI KHARISMA MULIA", "klien": "PT. ANABATI KHARISMA MULIA", "tanggal": "2026-01-21", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-4", "kode_motor": "", "motor_input": "", "motor_final": "0,75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/2/18", "head": "20 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-038", "nama_project": "RSI LUMAJANG", "klien": "PT. SASMITO", "tanggal": "2026-10-21", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "On Progress", "catatan": "", "head": "80 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-038", "nama_project": "RSI LUMAJANG", "klien": "PT. SASMITO", "tanggal": "2026-10-21", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "On Progress", "catatan": "", "head": "90 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-038", "nama_project": "RSI LUMAJANG", "klien": "PT. SASMITO", "tanggal": "2026-10-21", "jenis": "TRANSFER BASE PLATE NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "On Progress", "catatan": "", "head": "50 METER", "capasitas": "150 LPM"}, {"id_project": "PRJ-038", "nama_project": "RSI LUMAJANG", "klien": "PT. SASMITO", "tanggal": "2026-10-21", "jenis": "BOOSTER NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 8", "pompa": "CDF 8-3", "kode_motor": "", "motor_input": "", "motor_final": "1,1 KW", "status": "On Progress", "catatan": "", "head": "20 METER", "capasitas": "150 LPM"}, {"id_project": "PRJ-038", "nama_project": "RSI LUMAJANG", "klien": "PT. SASMITO", "tanggal": "2026-10-21", "jenis": "BOOSTER NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-3", "kode_motor": "", "motor_input": "", "motor_final": "0,55 KW", "status": "On Progress", "catatan": "", "head": "20 METER", "capasitas": "60 LPM"}, {"id_project": "PRJ-038", "nama_project": "RSI LUMAJANG", "klien": "PT. SASMITO", "tanggal": "2026-10-21", "jenis": "SAWAGE", "jumlah_pompa": "2 POMPA", "kode_pompa": "EF", "pompa": "EF-30T", "kode_motor": "", "motor_input": "", "motor_final": "2,2 KW", "status": "On Progress", "catatan": "", "head": "20 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-039", "nama_project": "GRIYA PRAJA PROJECT", "klien": "PT. TIMBAR UTAMA JAYA", "tanggal": "2026-10-22", "jenis": "DIESEL", "jumlah_pompa": "2 POMPA", "kode_pompa": "CPS", "pompa": "CPS 125-80-370", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 180", "motor_final": "CUMMINS 6 BT 180", "status": "On Progress", "catatan": "", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-039", "nama_project": "GRIYA PRAJA PROJECT", "klien": "PT. TIMBAR UTAMA JAYA", "tanggal": "2026-10-22", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-19", "kode_motor": "", "motor_input": "", "motor_final": "4,0 KW", "status": "On Progress", "catatan": "", "head": "110 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-039", "nama_project": "GRIYA PRAJA PROJECT", "klien": "PT. TIMBAR UTAMA JAYA", "tanggal": "2026-10-22", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "ALF 12", "pompa": "ALF 12-50", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "On Progress", "catatan": "", "head": "50 METER", "capasitas": "8 m3/h"}, {"id_project": "PRJ-040", "nama_project": "GRIYA NIAGA", "klien": "PT. KIRAN JAYA BERSAMA", "tanggal": "2026-10-23", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "CPS", "pompa": "CPS 150-100-310", "kode_motor": "DIESEL", "motor_input": "LTAA 6 BT 325", "motor_final": "LTAA 6 BT 325", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/14", "head": "120 METER", "capasitas": "1250 GPM"}, {"id_project": "PRJ-040", "nama_project": "GRIYA NIAGA", "klien": "PT. KIRAN JAYA BERSAMA", "tanggal": "2026-10-23", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "CPS", "pompa": "CPS 150-100-375", "kode_motor": "DIESEL", "motor_input": "LTAA 6 BT 325", "motor_final": "LTAA 6 BT 325", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/14", "head": "200 METER", "capasitas": "1250 GPM"}, {"id_project": "PRJ-041", "nama_project": "BRIN GATOT SUBROTO", "klien": "PT. HAFIZH PUTRA PERKASA", "tanggal": "2026-09-23", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 125-100-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 180", "motor_final": "CUMMINS 6 BT 180", "status": "On Progress", "catatan": "", "head": "100 METER", "capasitas": "1000 GPM"}, {"id_project": "PRJ-041", "nama_project": "BRIN GATOT SUBROTO", "klien": "PT. HAFIZH PUTRA PERKASA", "tanggal": "2026-09-23", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "On Progress", "catatan": "", "head": "90 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-042", "nama_project": "MALL KEDIRI", "klien": "PT. SRITANAYA MEGATAMA", "tanggal": "2026-02-25", "jenis": "TRANSFER", "jumlah_pompa": "1 POMPA", "kode_pompa": "EBARA", "pompa": "EBARA 65x50 FSHA", "kode_motor": "ELECTRIC", "motor_input": "7,5 KW", "motor_final": "7,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/4", "head": "35 METER", "capasitas": "500 LPM"}, {"id_project": "PRJ-042", "nama_project": "MALL KEDIRI", "klien": "PT. SRITANAYA MEGATAMA", "tanggal": "2026-02-25", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "EBARA", "pompa": "EBARA 65x50 FSHA", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/4", "head": "30 METER", "capasitas": "350 LPM"}, {"id_project": "PRJ-042", "nama_project": "MALL KEDIRI", "klien": "PT. SRITANAYA MEGATAMA", "tanggal": "2026-02-25", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "EBARA", "pompa": "EBARA 65x50 FSHA", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/4", "head": "20 METER", "capasitas": "550 LPM"}, {"id_project": "PRJ-043", "nama_project": "PT. KING PLASTIC", "klien": "PT. KARYA TEKNIK PROTEKSI", "tanggal": "2026-02-25", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/6", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-043", "nama_project": "PT. KING PLASTIC", "klien": "PT. KARYA TEKNIK PROTEKSI", "tanggal": "2026-02-25", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 180", "motor_final": "CUMMINS 6 BT 180", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/6", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-043", "nama_project": "PT. KING PLASTIC", "klien": "PT. KARYA TEKNIK PROTEKSI", "tanggal": "2026-02-25", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/3/6", "head": "110 METER", "capasitas": "100 LPM"}, {"id_project": "PRJ-044", "nama_project": "BTN KC BANDUNG", "klien": "PT. BINAYASA PUTRABATARA", "tanggal": "2026-08-27", "jenis": "BOOSTER NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "LAINNYA", "pompa": "EBARA EVMSG 10-5", "kode_motor": "ELECTRIC", "motor_input": "2,2 KW", "motor_final": "2,2 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/9/24", "head": "30 METER", "capasitas": "125 LPM"}, {"id_project": "PRJ-045", "nama_project": "RUMAH SUSUN 2 MUARA ANGKE", "klien": "PT. BUHID PILAR PERSADA", "tanggal": "2026-08-27", "jenis": "TRANSFER BASE PLATE NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "7,5 KW", "motor_final": "7,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/26", "head": "50 METER", "capasitas": "250 LPM"}, {"id_project": "PRJ-046", "nama_project": "RUMAH SAKIT SANTA MARIA", "klien": "PT. SAKA PROPERTINDO PERKASA", "tanggal": "2026-07-28", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EFK", "pompa": "EFK-05 (A)(T)", "kode_motor": "", "motor_input": "", "motor_final": "0,37 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/10", "head": "1 BAR", "capasitas": "50 LPM"}, {"id_project": "PRJ-047", "nama_project": "LSI SUMBER CIREBON", "klien": "PT. DWIWAHANA HANDAYAPRIMA", "tanggal": "2026-06-29", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "55 KW", "motor_final": "55 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/9/16", "head": "9 BAR", "capasitas": "500 GPM"}, {"id_project": "PRJ-047", "nama_project": "LSI SUMBER CIREBON", "klien": "PT. DWIWAHANA HANDAYAPRIMA", "tanggal": "2026-06-29", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/9/16", "head": "9 BAR", "capasitas": "500 GPM"}, {"id_project": "PRJ-048", "nama_project": "JAKARTA INTERNASIONAL EQUESTRIAN PARK PULOMAS", "klien": "PT. PERMANA NAMMA MULIA", "tanggal": "2026-09-29", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 125-100-320", "kode_motor": "ELECTRIC", "motor_input": "132 KW", "motor_final": "132 KW", "status": "On Progress", "catatan": "", "head": "12 BAR", "capasitas": "1000 GPM"}, {"id_project": "PRJ-048", "nama_project": "JAKARTA INTERNASIONAL EQUESTRIAN PARK PULOMAS", "klien": "PT. PERMANA NAMMA MULIA", "tanggal": "2026-09-29", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 125-100-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 180", "motor_final": "CUMMINS 6 BT 180", "status": "On Progress", "catatan": "", "head": "12 BAR", "capasitas": "1000 GPM"}, {"id_project": "PRJ-048", "nama_project": "JAKARTA INTERNASIONAL EQUESTRIAN PARK PULOMAS", "klien": "PT. PERMANA NAMMA MULIA", "tanggal": "2026-09-29", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-22", "kode_motor": "", "motor_input": "", "motor_final": "4,0 KW", "status": "On Progress", "catatan": "", "head": "13 BAR", "capasitas": "25 GPM"}, {"id_project": "PRJ-048", "nama_project": "JAKARTA INTERNASIONAL EQUESTRIAN PARK PULOMAS", "klien": "PT. PERMANA NAMMA MULIA", "tanggal": "2026-09-29", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "7,5 KW", "motor_final": "7,5 KW", "status": "On Progress", "catatan": "", "head": "5 BAR", "capasitas": "220 LPM"}, {"id_project": "PRJ-048", "nama_project": "JAKARTA INTERNASIONAL EQUESTRIAN PARK PULOMAS", "klien": "PT. PERMANA NAMMA MULIA", "tanggal": "2026-09-29", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "On Progress", "catatan": "", "head": "5 BAR", "capasitas": "120 LPM"}, {"id_project": "PRJ-048", "nama_project": "JAKARTA INTERNASIONAL EQUESTRIAN PARK PULOMAS", "klien": "PT. PERMANA NAMMA MULIA", "tanggal": "2026-09-29", "jenis": "BOOSTER VSD", "jumlah_pompa": "3 POMPA", "kode_pompa": "CDF 8", "pompa": "CDF 8-8", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "On Progress", "catatan": "", "head": "5 BAR", "capasitas": "150 LPM"}, {"id_project": "PRJ-048", "nama_project": "JAKARTA INTERNASIONAL EQUESTRIAN PARK PULOMAS", "klien": "PT. PERMANA NAMMA MULIA", "tanggal": "2026-09-29", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 16", "pompa": "CDF 16-5", "kode_motor": "", "motor_input": "", "motor_final": "5,5 KW", "status": "On Progress", "catatan": "", "head": "6 BAR", "capasitas": "250 LPM"}, {"id_project": "PRJ-048", "nama_project": "JAKARTA INTERNASIONAL EQUESTRIAN PARK PULOMAS", "klien": "PT. PERMANA NAMMA MULIA", "tanggal": "2026-09-29", "jenis": "SUMPIT", "jumlah_pompa": "2 POMPA", "kode_pompa": "EA", "pompa": "EA-30T", "kode_motor": "", "motor_input": "", "motor_final": "2,2 KW", "status": "On Progress", "catatan": "", "head": "2 BAR", "capasitas": "100 LPM"}, {"id_project": "PRJ-049", "nama_project": "JIEXPO KEMAYORAN", "klien": "PT. JAKARTA INTERNASIONAL EXPO", "tanggal": "2026-07-30", "jenis": "TRANSFER", "jumlah_pompa": "1 POMPA", "kode_pompa": "EBARA", "pompa": "EBARA 65x50 FSHA", "kode_motor": "TECO", "motor_input": "7,5 KW", "motor_final": "7,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/13", "head": "40 METER", "capasitas": "500 LPM"}, {"id_project": "PRJ-050", "nama_project": "PEMBANGUNAN GEDUNG BEA CUKAI TELUK BAYUR PADANG", "klien": "PT. KIRAN JAYA BERSAMA", "tanggal": "2026-11-03", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-200", "kode_motor": "ELECTRIC", "motor_input": "30 KW", "motor_final": "30 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/12", "head": "50 METER", "capasitas": "250 GPM"}, {"id_project": "PRJ-050", "nama_project": "PEMBANGUNAN GEDUNG BEA CUKAI TELUK BAYUR PADANG", "klien": "PT. KIRAN JAYA BERSAMA", "tanggal": "2026-11-03", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-200", "kode_motor": "DIESEL", "motor_input": "ISUZU 4 JB 1T", "motor_final": "ISUZU 4 JB 1T", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/12", "head": "50 METER", "capasitas": "250 GPM"}, {"id_project": "PRJ-050", "nama_project": "PEMBANGUNAN GEDUNG BEA CUKAI TELUK BAYUR PADANG", "klien": "PT. KIRAN JAYA BERSAMA", "tanggal": "2026-11-03", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 12", "pompa": "CDF 12-12", "kode_motor": "", "motor_input": "", "motor_final": "7,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/12", "head": "112 METER", "capasitas": "50 GPM"}, {"id_project": "PRJ-051", "nama_project": "SEKOLAH RAKYAT DHARMASRAYA", "klien": "KSO PP-MASCO", "tanggal": "2026-04-28", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 125-100-320", "kode_motor": "ELECTRIC", "motor_input": "110 KW", "motor_final": "110 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/5/5", "head": "115 METER", "capasitas": "1000 GPM"}, {"id_project": "PRJ-051", "nama_project": "SEKOLAH RAKYAT DHARMASRAYA", "klien": "KSO PP-MASCO", "tanggal": "2026-04-28", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 125-100-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 180", "motor_final": "CUMMINS 6 BT 180", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/5/5", "head": "115 METER", "capasitas": "1000 GPM"}, {"id_project": "PRJ-051", "nama_project": "SEKOLAH RAKYAT DHARMASRAYA", "klien": "KSO PP-MASCO", "tanggal": "2026-04-28", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-22", "kode_motor": "", "motor_input": "", "motor_final": "4,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/5/5", "head": "125 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-052", "nama_project": "RSPPN SOEDIRMAN", "klien": "PT. ELAINE MENARA, KSO", "tanggal": "2026-05-04", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 125-100-320", "kode_motor": "ELECTRIC", "motor_input": "132 KW", "motor_final": "132 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/5", "head": "125 METER", "capasitas": "1000 GPM"}, {"id_project": "PRJ-052", "nama_project": "RSPPN SOEDIRMAN", "klien": "PT. ELAINE MENARA, KSO", "tanggal": "2026-05-04", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 125-100-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 180", "motor_final": "CUMMINS 6 BT 180", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/5", "head": "125 METER", "capasitas": "1000 GPM"}, {"id_project": "PRJ-052", "nama_project": "RSPPN SOEDIRMAN", "klien": "PT. ELAINE MENARA, KSO", "tanggal": "2026-05-04", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 12", "pompa": "CDF 12-14", "kode_motor": "", "motor_input": "", "motor_final": "11 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/5", "head": "130 METER", "capasitas": "50 GPM"}, {"id_project": "PRJ-053", "nama_project": "DISAPTAMA POLDA JABAR", "klien": "PT. LESTARI NAUILI JAYA, KSO, PT OKTA PILAR ABADI KONSTRUKSI", "tanggal": "2026-09-03", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "55 KW", "motor_final": "55 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/10/27", "head": "85 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-053", "nama_project": "DISAPTAMA POLDA JABAR", "klien": "PT. LESTARI NAUILI JAYA, KSO, PT OKTA PILAR ABADI KONSTRUKSI", "tanggal": "2026-09-03", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/10/27", "head": "85 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-053", "nama_project": "DISAPTAMA POLDA JABAR", "klien": "PT. LESTARI NAUILI JAYA, KSO, PT OKTA PILAR ABADI KONSTRUKSI", "tanggal": "2026-09-03", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 12", "pompa": "CDF 12-10", "kode_motor": "", "motor_input": "", "motor_final": "7,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/10/27", "head": "95 METER", "capasitas": "50 GPM"}, {"id_project": "PRJ-053", "nama_project": "DISAPTAMA POLDA JABAR", "klien": "PT. LESTARI NAUILI JAYA, KSO, PT OKTA PILAR ABADI KONSTRUKSI", "tanggal": "2026-09-03", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "ALF 12", "pompa": "ALF 12-40", "kode_motor": "", "motor_input": "", "motor_final": "2,4 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/10/27", "head": "30 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-053", "nama_project": "DISAPTAMA POLDA JABAR", "klien": "PT. LESTARI NAUILI JAYA, KSO, PT OKTA PILAR ABADI KONSTRUKSI", "tanggal": "2026-09-03", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 32", "pompa": "CDF 32-60", "kode_motor": "", "motor_input": "", "motor_final": "11 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/13", "head": "70 METER", "capasitas": "30 m3/h"}, {"id_project": "PRJ-054", "nama_project": "KEJAKSAAN NEGERI PADANG TAHAP 2", "klien": "CV. GLOBALINDO MANDIRI SEJAHTERA", "tanggal": "2026-11-02", "jenis": "TRANSFER BASE PLATE NON VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/11/2", "head": "40 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-055", "nama_project": "MAKO POLDA DIY", "klien": "PT. ADHI KARYA (PERSERO).TBK", "tanggal": "2026-06-09", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "ELECTRIC", "motor_input": "75 KW", "motor_final": "75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/4", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-055", "nama_project": "MAKO POLDA DIY", "klien": "PT. ADHI KARYA (PERSERO).TBK", "tanggal": "2026-06-09", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-320", "kode_motor": "DIESEL", "motor_input": "CUMMINS 4BT", "motor_final": "CUMMINS 4BT", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/4", "head": "100 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-055", "nama_project": "MAKO POLDA DIY", "klien": "PT. ADHI KARYA (PERSERO).TBK", "tanggal": "2026-06-09", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/4", "head": "110 METER", "capasitas": "20 GPM"}, {"id_project": "PRJ-056", "nama_project": "MAKO POLDA DIY", "klien": "PT. ADHI KARYA (PERSERO).TBK", "tanggal": "2026-06-09", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-200", "kode_motor": "ELECTRIC", "motor_input": "5,5 KW", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/4", "head": "50 METER", "capasitas": "180 LPM"}, {"id_project": "PRJ-056", "nama_project": "MAKO POLDA DIY", "klien": "PT. ADHI KARYA (PERSERO).TBK", "tanggal": "2026-06-09", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-3", "kode_motor": "", "motor_input": "", "motor_final": "0,55 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/4", "head": "25 METER", "capasitas": "30 Lit/Min"}, {"id_project": "PRJ-056", "nama_project": "MAKO POLDA DIY", "klien": "PT. ADHI KARYA (PERSERO).TBK", "tanggal": "2026-06-09", "jenis": "RAW WATER", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 50-32-160", "kode_motor": "ELECTRIC", "motor_input": "4 KW", "motor_final": "4 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/8/4", "head": "35 METER", "capasitas": "200 LPM"}, {"id_project": "PRJ-057", "nama_project": "MORIN CIKARANG", "klien": "PT. RETINDO JAYA", "tanggal": "2026-05-25", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 125-100-315", "kode_motor": "ELECTRIC", "motor_input": "90 KW", "motor_final": "90 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/4", "head": "90 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-057", "nama_project": "MORIN CIKARANG", "klien": "PT. RETINDO JAYA", "tanggal": "2026-05-25", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 125-100-315", "kode_motor": "DIESEL", "motor_input": "CUMMINS 6 BT 130", "motor_final": "CUMMINS 6 BT 130", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/4", "head": "90 METER", "capasitas": "750 GPM"}, {"id_project": "PRJ-057", "nama_project": "MORIN CIKARANG", "klien": "PT. RETINDO JAYA", "tanggal": "2026-05-25", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 12", "pompa": "CDF 12-9", "kode_motor": "", "motor_input": "", "motor_final": "5,5 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/6/4", "head": "90 METER", "capasitas": "50 GPM"}, {"id_project": "PRJ-058", "nama_project": "KANTOR PASIRMAS BANJARMASIN", "klien": "PT. SURYA KARYA MANDIRI", "tanggal": "2025-07-22", "jenis": "ELECTRIC", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "ELECTRIC", "motor_input": "55 KW", "motor_final": "55 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/10", "head": "100 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-058", "nama_project": "KANTOR PASIRMAS BANJARMASIN", "klien": "PT. SURYA KARYA MANDIRI", "tanggal": "2025-07-22", "jenis": "DIESEL", "jumlah_pompa": "1 POMPA", "kode_pompa": "IS", "pompa": "IS 100-80-260", "kode_motor": "DIESEL", "motor_input": "ISUZU 4 JB 1T", "motor_final": "ISUZU 4 JB 1T", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/10", "head": "100 METER", "capasitas": "500 GPM"}, {"id_project": "PRJ-058", "nama_project": "KANTOR PASIRMAS BANJARMASIN", "klien": "PT. SURYA KARYA MANDIRI", "tanggal": "2025-07-22", "jenis": "JOCKEY", "jumlah_pompa": "1 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-16", "kode_motor": "", "motor_input": "", "motor_final": "3,0 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/10", "head": "100 METER", "capasitas": "25 GPM"}, {"id_project": "PRJ-058", "nama_project": "KANTOR PASIRMAS BANJARMASIN", "klien": "PT. SURYA KARYA MANDIRI", "tanggal": "2025-07-22", "jenis": "BOOSTER VSD", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 8", "pompa": "CDF 8-2", "kode_motor": "", "motor_input": "", "motor_final": "0,75 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/10", "head": "15 METER", "capasitas": "120 LPM"}, {"id_project": "PRJ-058", "nama_project": "KANTOR PASIRMAS BANJARMASIN", "klien": "PT. SURYA KARYA MANDIRI", "tanggal": "2025-07-22", "jenis": "TRANSFER", "jumlah_pompa": "2 POMPA", "kode_pompa": "CDF 4", "pompa": "CDF 4-6", "kode_motor": "", "motor_input": "", "motor_final": "1,1 KW", "status": "Selesai", "catatan": "TELAH DIKIRIM 2026/7/10", "head": "40 METER", "capasitas": "80 LPM"}]};
+    const STORAGE_KEY = 'pompa_project_rows_v1';
+    const CLOUD_URL_KEY = 'pompa_cloud_url_v1';
+    // Tempel URL Web App Google Apps Script (/exec) di bawah ini agar semua perangkat otomatis tersinkronisasi:
+    const DEFAULT_CLOUD_URL = '';
+    let cloudUrl = DEFAULT_CLOUD_URL;
+    const LOGO_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAa4AAAEQCAYAAADoNZCfAAAQAElEQVR4AexdBYATRxf+9g7Xo7g7FWihjluNFiktFGmL0+Lu7u6uxb3FobSlf3EoVqBFimtxODfO/nl73HGX2ySbZDfZJA8yl92RN2++3cybefPmjU8c/2MEGAFGgBFgBNwIAR/wP0aAEWAEGAFGwI0QYMGlw8MSAxcEBwcjICDAaSEwMFCHljiZJFfHCDACjIAKBMwKrvBFPyBs6gwONmJwe+p0rJg8BZ3adUDr5i2dFia0bsvPysZnxe83/775HTD+O4DomBSizKzgityyHRFr1nFQicF/Il/fNWvwtQjz12/A5UuXcO/uXaeE+6KeT27e4WclngG/s/yb1egd4N+TQX5PiLFBcKUQcRxhEYFjiMVJxCHaYi59EnMKsvlF4A8jwAgwAt6AgNkZlzc0Xqs2RglCp0Rw1accJGR1VeVcLyPACDACTkbA6wSXHvgGCKLXESf+uubzmhBcvq6pmmtlBBgBRsDpCLDg0gDyW0Jo3deAjj0kMopCVYTgEl/8YQQYAUbAKxCwWXCl+aAmMk+egMxTOBAGGSeNw+6ihcUKl2velzp16yInPws3fR/5N0S/IQ78HtA7AF/1eiObBZdv4YJIXb0qUlfjQBjczJcXh27edInUypgxI9r06MbPgt9Ffgf4HXD7dwCSpLoftVlwqabsBRmfPXuG6VOmITY21iWtfa10aWQQwssllXOljAAj4FEIuFNjWHA58LSOHz2GSxcvOkDB/qI+Pj6oVKWymF2rn17bXxuXZAQYAUbAOAiw4LLzWURGRmLS+AkIDQ21k4JjxdKmTYvSZUo7RoRLMwKMACPghgiw4LLjoT19+hRDBgzCgwcP7CitTZGixYqBVIVWqXEGRoARYAQ8DAEWXDY+UFrPmjZ5Cg4dPGhjSW2zd+nWFaQu1JYqU2MEGAFGwPgIsOBS8YxIWD169AgHDxxA+7bf4/ffdrvMIIPYLVioEMq99SZdcmAE3AkB5pUR0AQBFlxmYHzy5AmuXL6CHdu2o3f3nujcrgOGDRqCf/7+20wJ50XXrlvHeZVxTYwAI8AIGAwBFlzigURFReHWzVvYtmUbRo8YiXqf1kadTz5Fs6ZfY8zIUThy+DBu3bqFsLAwkdu1n3Tp0qFUqVKuZYJrZwQYAUbAhQhoIrhcyL9DVcfFxeH0qVMY2Lc/unbshHGjR2Pn9h0gtaBDhHUsnCVLFuTNl0/HGpg0I8AIMALGRsDH2Ozpxx0JrQP796NXtx7y2pUrLQRtaWX6DOmR7aVsthThvIwAI8AIeBQCXiu4jv55FONGjTGE+s+WN+r+/Qc4fOCQLUW8LC83lxFgBDwdAa8UXEFBQZg7azYCAgLc7vlGRkRgxrRpoHU5t2OeGWYEGAFGQAMEvFJwHTl0GDeuX9cAPteQCAwMlM3yjbwW5xpkuFZGwFgIMDf6IOCVgmvzxk1uP2O5cP485s2e49L9ZPq8kkyVEWAEGAHLCHid4Lp54wbOnD5tGRU3SCXjkl9+3oXxY8bi4cOHbsAxs8gIMAKMgDYIeJ3gOrj/gOPIGYQCCa/tW7dh6MDBuPvffwbhitlgBBgBRkBfBLxKcMXExODXXb/oi6gLqNMM8pvGTbF9y1bQ+hf4HyPACDACHoyAVwku6tT9/f098nFGRERg0oSJ6NOjJ37euRN075EN5UaZIsD3jIDXIeBdgisgAFHRUR77kMlE/p+//8GoYSPQ4ptvsXPHDpCgJpWixzaaG8YIMAJeh4BXCa7UqdPAR/KOJpPvxTEjRqFTu/aYNX0Grly+zBaIXvfz5gYzAk5GwEnVeUcv/hzMzJkzIVWqVM/vPP+LZlrXr13H2tVr0PzrbzF25Cg8ffIUFO/5recWMgKMgKci4FWCK6ufHz6tU9tTn6XFdpGw2rljJ75u3AQTx0/A6b9OgYxVLBbiREaAEWAEDIiAVwkuwr/Nd21RtFgxuvTKECjW+bZs3IRe3XtgzoxZKjHgbIwAI8AIGAcBrxNcadKkQd8B/ZArVy7jPAUXcEJni61dswYN63+BPf/7A9HR0S7ggqtkBBgBRsB2BLxOcBFEb5Qti5Fjx4AOZaR7bw7/3fkPo0aMQN9evREaGurNUHDb3QQBZpMR8ErB5ePjg7LlyqLfgP6QJMnr34LwsHCQ4+Gxo0bz/i+vfxsYAEbA+Ah4peBKeCwFChWEr69vwq3Xf+/fuw8/rl/v9TgwAIwAI2BsBIwjuJyME63xLF6wkNd2kuBO61w/LFyMp0+fJonlS0aAEWAEjIWAVwou8iYxafwEHP3zqLGehgG4iYyMxOoVKw3ACbPACDACjIAyAl4nuGg/08Sx40BHgihDwrHkNiokONibgeC2MwKMgIER8CrBRY5np0ychL179hr4kbietWtXr+LWrVuuZ4Q5YAQYAUZAAQGvEly//rwLWzdvUYCBo5IiEB4ejojwiKRRfM0IMAKuQoDrTYGA1wiux48fY9XKVWyMkeIVSBkRGxuLw4cOpUzgGEaAEWAEDICAVwguspYb0Kcv7ty+bQDI3YOFPX/scQ9GmUtGgBHwOgQ8XnCRMcZe0QmfO3vOYA/X2Ozcv3ePBb2xHxFzxwh4LQIeL7gixHrNTxs28FEeNr7ipC5cvnSZjaU4OyPACDAC+iPg8YLr8KHDOHP6jP5IemANN67f4MMnPfC5KjWJ4xgBd0LAowXXk8ePMXP6DHd6Hobi9eGDB0JdeMdQPDEzjAAjwAh4ruCKi8PGHzeCOl9+zPYhEBAQgBvXr9tXmEsxAowAI2AXAtYLeazgevzkCQ7s328dAc5hFgGyxqQ9XWYzcAIjwAgwAi5AwGMF1+lTp0AeIFyAqcdUSQYaN27c8Jj2cEMYAUbAMxDwSMFFjmJXLlvOhgUavKPHjx7TgIpMgv8wAowAI6AJAh4puA4KFeGli5c0Acjbidy9+5+3Q8DtZwQYAYMh4HGCKzIiAuvWrDUYzO7LDp2OTJu43bcFzDkjoIAAR7k1Ah4nuK5cuYLb7NpJs5eS1K4B/v6a0WNCjAAjwAg4ioDHCa4jh44gMCDQUVy4/HMEaLa1b+++53f8xQgwAoyA6xHwKMEVGRmJ7du2uh5VD+Pg+rVrHtYibg4jwAi4MwIeJbgOHzqEhw8euvPzMCTvly5eNCRfzBQjwAh4JwIeI7hoLWbV8hXe+RR1bnVYWLjONXgmeW4VI8AI6IOAxwiuq1eu4vYtY523lb9AfvTu1xejx43F51/UR7HixfV5ijpTfRYZqXMNTJ4RYAQYAfUIeIzgOnb0T4SEhKhvuY4506RNgw6dOmLNhvVo8FVDfPDRh+g/aCBWr1+LHb/sQscunfFa6dJIlSqVjlxoRzoqOko7YkyJEWAEXICAZ1XpMYJr/959hjhzK126dJg0dQq+bdEcadKkSfG2ZM+RHc1E2pTp09C7f1+kT58+RR6jRURHRRuNJeaHEWAEvBgBjxBcZ/85iwvnL7j8MaZNmxY9evfCe++/Dx8fy9D6ZfPD5/XrY/7iRSheojgkSXI5/+YYiImJMZfE8YwAI8AIOB0By72r09mxvUJyBDt10mTbC2pcwtfXF9+3b4dan31qE+VSL5fC2AnjUbBQIZvKPc/slK+oKFYVOgVoroQRYARUIeD2guvK5cu4+O+/qhqrVyYSWo2aNMbXzb5VVA9aq7dQ4cLo2LmTYde8aBMyCy9rT5HTGQFGwFkIuLXgog517549LvcC/8qrr8prWo48tKrVq6Fx0yaOkNCtLM1qAwMCdKPPhD0EAW4GI+AkBNxacEVERODv0387CSrlasgYY9TYMXjppZeUM6iMlSRJFn6ly5RWWcJ52eJEVRTEF388GAEaCCYED24mN80DEHBrwXX3v7s4+88/LnsMGTNmRL+BA5A3X15NeMiaNSs+/+ILTWhpSSQ2Jgb+T59qSZJpGQgBOuV67x97MHf2HEyfMhXzxPfuX3/Ds2fPDMQls8IIvEBAheB6kdloV7/8/DPIY4ar+KpQqSI+/PgjzaqXJAmf1amNosWKaUZTC0I0CudOTAskjUfjyZMn6Ny+I4YOGgzyPLNh3XqsXL4Co4aPQMP6X+LRw0fGY5o58noE3FZwBQcFYcP6DS57gJkzZ0brtm01N6ggQ48x48eC6LuscSYVkzn848dPTGL51p0RoGe6bctWWTidP3cOpsY3dP/o4UOMGDoMYWFh7txU5t0DEXBbwXXw4EG4yhWRJElo1baNmBkV1eWVKFSoMKrVqA6j/CPjDBooGIEf5sFxBEgo9e/dF7SNJCLcsh/KkydO4MypU45XyhQYAQ0RcEvBFR0VBfKUoSEONpEqUrQIPrVxv5YtFfim8sVHn3wMmn3ZUk6vvKwq1AtZ59N9/Pgx+vXug4MHDqhWs0+eMMkQXmmcjxbXaFQE3FJwkV7+2lXXnRFVvWZNZMmaVddn+uZbb6FEyZK61qGWOAmumGh2+6QWL6Pmu3H9Ovr27I0jhw7bxOLdu3ddvuXEJoadlpkrchUCbim4bly/gVs3b7oEM3KMW7tOHasunRxlLnXq1Bg6Ypju9ajlMzqG3T6pxcqI+R4+X6+6cP68zewZZeZvM+NcwGMRcEvBtX/fPpc9kDr16oKOK3EGA2RdWLZcWWdUZbEOmnHRuojFTJxoWAQeP3qM4YOH4N8L9nmYqVi5kmHU1oYFmRlzKgJuJ7iinkVh+9ZteoJkljZtNu7Vt4/ZdK0TJElChYqVtCZrF72w0FBe57ALOdcW8n/qj07t2+PUX/YbWHzbvJlrG8G1MwImCLid4Dpy+HAK012TNul2+36FCk5X3b3z7jvIkiWLbm1SS/jBg4csuNSCZZB80WJdctzo0Q4dsEqDtfwFChikRcwGIxCPgFsJLlJZbdu6NZ5zJ/+lta0qVas4XXCVKFkCWf38nNzalNWRr0LCP2UKx+iKgJ3E6Vl1atcBB/YfcGjAUalKZWTV2RDJziZyMS9GwK0EFy0w3751yyWPy8/PTz5ny9mVp06TxhDOd+/du8eWZc5++HbWR0KLPGCcO3vWTgrxxSRJQrHixXl9Kx4O/msgBNxKcJE574P7D1wCX6XKlZEzV06X1F3jg5ouP2iSNiBTh+gSALhSmxCg38jSxT+AvGNYK0iHn5rLQ5atNWrWcPm7Z44/jnc6Aoap0K0E15lTp1VvmtQSYfpxf9+xvZYkbaJFnufffucdm8ponVm2KmQX8VrDqjm9q1euoHHDrxAYGGiRtiRJIDXgrt9/Q5VqVRXzZs6SGQULFVJM40hGwJUIuI3gotH+vj17XYLVG2XfcPjYEkcZr1q9mqMkHCpPC/30DBwiwoV1ReDp06cYMXS4Kldo77z7LgYNHYL06dMjJjpGka+OnTuD1nYVEzmSEXAhAm4juC5fvIRr15zvLcPHxwd1P6/nwkcUX3XRYkVBM7/4O23/qqFGM6448JRLDVauyENqwQVz5+HypUtWq6djeKbOnI5s2bLJeW8pVW8MXgAAEABJREFUrBuTwKopVNRyBv7DCBgMAbcRXD/9+JNLoMuVOzdefuVVl9SdtNKiRYvClWbJ1DEm5YevjYMAzYTXr12nan9jxowZ0XdA/8SZFJV9/Cjl0SU1P/gA6cRszDitZE4YgRcIuIXgCgoKAu3fesG2867efe89FCrsej0/mcS70iyZOrh/L1xwHvAeUBPNUsk1Ganw9BT8F85fwPIlS1WZvb/59lt4v3z5RHR37fwZdJJ4YoS4kCQJ5d4sJ65c8eE6GQHrCLiF4Lpy6TLIc4P15mibgxzptvmujbZE7aRGqhstD620h41HCiNze+h4Q5mz/5xFi2+aoXGDr1D741oYMnAQzp+z3U+gNaxIIC5esAA0uLOW942yZTF2/LhEK0ESrAvnzU9RLEfOnChfsWKKeI5gBIyCgFsIrnPnzrnkMLs6desgd548RnlWqFS5kkt5uXHthkvrd5fKI8Ij0LVTZ1xPsia7539/YO6sWdD6JOlB/QcIbcQRq9CQB4y27b5D6jRpEvP+/ttu0DEniRHPL2gNLE9e47z3z9niL0YgEQFnCa7ECu25uKDDSNUaHxnEWgCdiWUtnzPTab2tgAvd76hZ+HcmHkasi6wvu3ToiPCwsBTsnTxxEiTUUiTYGfGXoEc01RRv2OgrJN1SERsTi+PHjoNmbKblBw4enDgrM03je0bACAgYXnDFxsbixInjTseqZMmScKUxhFKDJUlCo6aNlZKcEvfff/85pR53ruTg/gO4ZMGyLzYuVrPmzZszByHBwVbpFS9RHG2+a5vMXVlYeBj2/vFHirIlxHtfsFDBFPEcwQgYCQHDC66TYlQYHGT9x6k1qOUrlEfmzJm1JuswvZdfeQWpUqd2mI49BMJFZ2dPOcOV0ZGhv8+csagOlCBpUvuqFStA62jWiJHJ++hx45JZCNJgcOjAwQgPD09WXJIktGzdKpmAS5aBbxgBgyBgeMG1fv16p0OVNl06fP7lF06vV02FBQoWRPHixdVk1TzPs8hnmtP0JIJkebnpp41mmyRJEnx8Hf/Jkcp26eIlUPOPzo8ztYr93+7f8eeRlOtihQoXRukypdWQ5TyMgEsRcPxXpCP7/k+f4sihwzrWoEy6evXqiZszlXO4LpaOOHHWQZamraQROnXOpvF8H4/A0h+WWHRJVqpUKaRJYhwRX8q2v4T/b7/8qspYKW++fPi+Q3v4+Lz4mZMl4f69+xRN50k9biRjJNuQcdvczLgdCLx4o+0orHeRc2fPKf7A9Kw3Q8YMaNayhZ5VOESbzOLJXY9DROwsHBkZaWdJzy8WGhKKNStXWWxohcqVHPZ+EhISgh3btlushxJpz9/MObNA7wvdJ4Q7t27jwP79CbeJ35IkyUJOkrRRZSYS5gtGQAcEDCu4aGR54sQJpwuud999DwUKFtABau1IknNU7aipp0QWaGQ1p76E9+Tc+OOPFmdB5Gm9bLmyDgPSuX0HBAQEWKXTsHEj8R6nNLIY0L+/4qywwVcNwUYZVmHlDAZBwLCCi0b3169eczpMtMlXC5+AejKePXt2FBRrXXrWYY729evXzSV5bTy9q3v37LE4yMqQIUMyjxX2gPXn4SO4fOmy1aI5c+bEV0JwmWYkJ9W3btw0jQZts1DKnyIjRzACBkHAsIIrNDQU5xw8CM9WjMn8nc6+srWcs/P7+vqitYs8ety7e9fZzTV8fWNGjgK5XbLEaJfu3SBJ9qvhop49k1WEpImwVI8kSfhhxbIUpxaTcKVZoVL5t95+S3F2ZqkeTmMEXImAYQXX6b9OgYSXs8CRJAnde/V0m9NeXytd2iW8PnqQ0iGrs56RI/XcuX0H1HGvXrES8+fOQ/8+fdG1Y2cMHjAQE8aOk8O0KVOwavkKOaxbswbr1qzFxg0/YevmLdi5fUeKsHXLFgzo2x+7f/3NKmskOEx9AlotlCTD5cuXQbO6JFEpLiVJQuOvm4JmXMkTIfP418m/TKNlw40WrVrJ3ykSOYIRMCgChhVc27ZsdSpk+fPnR8VK7uOfjfzJ0VEnTgVJVPb06RPx170+165elQXV5AmTMHvmLNkhLanNjh87BjIN37JpMyhsWLsec2bNlsOMqdMxY+o0TJ44EePHjMXoESNThPGjx0JpE68SOlMmTsL3rdtYXAdTKpcQN2r4SEUvFwnp9E3vxFeNvqLLZIH2bdGRJ7RGmSxB3LTv1BGFixQWV/xhBNwHAUMKLn9/fxw7etRpKEqShGo1qjukynEas88ronU42oz8/NZpX2RO7bTKNKrolJi908nAGpGziwwJD1qfssdX4cnjJ3BDxdpi1WpVkU8MwJIySMY0wwcPVfRJmDt3bnz+RX23eu+Tto2v3RMBLbg2pOCiH6oWjVNLg/bWvPX22271A6a9OZmzZFHbRM3yuaPgumsgV1X03Gx5GCR4Vq1cabVItpeyoWuP7inynTxxAocOHkwRTxEff1rLkN5hiDcOjIAlBAwnuGhkeujQIUs8a572UvbsoHO3NCesI0FJklCkSBGnC1ulxX0dm6kJaZpxaULIQSIktHx9bPvJnT51CtYGcpIkyYdD0gAsKYv0rFaJNb0wBYe/dEhkk6ZNnf7+JOWPrxkBexGw7Vdkby02lCO/hHdu3rKhhONZ69X/HKnTuMb/nyPcv/raq8ZZVHekITqXvWzB6a3OVScjTwMkHx/fZHHWbjb/tAnWZrlFihZF6dJlUpDasG69WaH3ZcMvQbO0FIU4ghFwAwQMJ7jofKCbN286Dbr06dPLjkWdVqGGFZF7Hh8bR/COVk8zYkdpOLu8klGCs3mg+mjvnW8q9YKLPL/vUfDgTrSShldefQU5c+VMGoWgwEAsWrBAcW8ZrY+279iRZ1vJEOMbd0LAcILr/LlzCFZxVINWINf88AOtSDmdTqZMmZxuEh8dHeP0dnpKhS+99JLqGTINEHr37KUoeJLi4evri979+iaNApUlv4nkhipZgrghDx607YO+xa2nfrhdHo6A4QTXnv/94TTIaU2gWo0aTqtP64qo0ypeooTWZD2OniTZv/FXSzBIHS1J6ng5LNZ5/71wwWr1g4YNBXnlSJqRDqsk8/6kcQnXBQoWxGe1P0u45W9GwC0RMJTgIh9sRw47zxs8mQOXermUWz64BKbffe/dhEv+NoOAuxneUDPIICMywrJTY3L99frryde2aD3su9ZtoLTZmWZ88xYuQJq0aakKDoyA2yJgKMF16ICy2W4Culp/v1GuLHLnyqU1WafSe4cFl1W8B4tZSdly5ZBKqNWsZtYxg9r1SFL1bd602SontIWDji5JmnHNqtWgDddJ4+hakiS079QBWf2y0i0HRsCtETCM4KIF9N9+/dVpYJKaTXYsKn7QTqtUh4py5Ei+KK9DFW5PMkfOHJi/eCF+/v039OzTGx989CFos275ihWQNLz7/nvyfcVKlVClalVUr1lDDlWrV0OFihVB3lVsAYPeMZoVlS5TBuQDs3HTJqrWJAf3H4jIiAirVX1a57Nk9O7dvSe7pVIqSG376JNPlJI4jhFwOwQMI7gePnyIu//ddRqA5HWCgtMq1Kkiv2x+OlFWJpvKBqs4ZQqui82cObPsNX30uLGYMGUyps2ckSzMnDNbvp8yYxomTp2McRMnyGHC5EmYOnM6WrRulURQWG4H+ZKcOmM6ps2aAToXa+yE8Sj18suWC4nUwIAAVV5jcuTMiffLlxcl4j80Sxs1fARu30q5lUSSJHTu0gXp0qWLz8x/GQE3R8AwguvmjRt4/Mg5DlxJZdPk66Zu/uji2c+aNatTzZoJu/iave/vvXv3rPoLTEClR+9eeK/8+yhZqhQyZMyYEG31e+eOHar8Gc6aOzvRQjE6Ohrkof7UX3+loC9JEgYOHoSSbr6Wm6JhHOHVCBhGcP195m/FBWU9nk5Osa7lCbOtBGxoJpFwzd/6IEAzoRVLl6kiLkkSSpcprSpv0kykLr/470WrJvAlSpYE7eFLKPvv+Qs4sG9/wm2y7zKvvw5SdSaL5BuPQ8DbGmQIwUWuaQ4fdJ6bpzKiUylQsIDHPGtbRvSONlpy8oZnR/nVojy9n1990UD1bKu+nY5ryRKQvNVb47li5UqJar8YMdvq26u32b2PzVu2QBYxK7dGk9MZAXdCwBCC69LFi7j4779Ow+2jWp8kqlmcVqmOFSmdv6RXdWRwoBdto9KlQVV4eLhq9hooHC2ipvDmnzZaFY60cfh9oYKUJAm0rjV10mTQaQpK9Bs0bAgSckppHMcIuDMChhBcZMLrLBDz5M0jW4w5qz6H6lFZ2JmCSyVLHpON1Hdk7UrrSGoalVGsZ6VJY98+qUULFlqtIk2aNChbrpycj2Zn27Zuk69N/xQvXhwdu3b2qAGaaRv53nsRcLng8n/6FHT0gjMegSRJaN6ypcf9mCUfdd4YtMDY10e7V+b+/fugQUubFq3QSKjiBg8YiI0//iQf7mjPuVVatM+UBnmv2P3rb6bRZu/fefdd5Mqdy2y6uYRdO3+GmjbTwY80671z5w6mT5kKJYGaKlUqtG33PUw9apirW894UrPevnUbP67fgAF9+6FVsxZYLtYKabaoZ71a06ZnQ+/BkIGDQGrjDt+1w+oVq7Bt61bcuX1H6+qYnhUEtOuFrFRkLvnc2XMICQ4xl6xpPDkirVKtqqY0jUDspewvOY0N6jS1qIxce3Vu1wGzps8A+ae8ffu2LLAmT5iIEUOHocU338LVXt1pttWvd1+rxhJJ8cjqlxXkxDZpnJprOr5ETb7P6tSW17N6d++Jp2LQp1SmU5fO8sGoSmkOxNlclITqwnkL0Ll9B0ybPAV7/9gDGgjMnzMXt5x8AoTNzCcpQOe59ezaHaOGj8Dvv+0Wguo26HnNnjkT40ePRad27bFq+QrExcYmKcWXeiLgcsH195kziIy07NpGKwDee/99+Pn5aUXOMHRS+aYyDC/WGAkPC8fWTVswsF9//GfmgEdyW3Tj+g307dkbp/46ZY2kLuk0U1g0fyGePH5sE33atGxTAZGZ9jCeOHZcXFn/0Exl6sTJoO0jprlpq8LHYv22yTdfO3WLhCkfdE/PdlC/AVi2ZAmofYQnxSeEkydOJFwa9pt4/vv0GdDsivil99KUWcpD7ZsnhPHa1WsVZ8CmZfjecQRcLriOHHKeb0LaV0NqFMdhYwr2IEAzmKWiI5s4fryq4qRKHCpUM852BUbM0Z6tndu306XqIEkSaHCkusDzjKEhIaD6nt9a/Ordoyd+2bVLMU++/PnRtXt3xTRnRlIHP3fWbOzft89ste5wFhjx36t7D1nwmm3I8wQaUMyZNQtzRbtppvk8mr90QsBHJ7qqyF65fAVXrlxRldfRTGQSXLNmTUfJcHk7EKBR6R2hChwyYBBWLlsuW8OpJUPnsy2cP99pm9OJL+J3xdLloLrpXm0oUqSIas8aSWkumDsPVGfSOHPXZ06dVkzKlSsXVvWMmicAABAASURBVK5djew5siumOzPyzyN/4sD+AxarJDdYFjO4MJGsNMm7/tCBgxEiBhVqWSHhtXnjJuzbs1dtEc5nJwIunXHt2LbNTrZtL/a9WKz2FYvWtpfkEkkRsAfDu3fvokuHTlBzKGLSuhKuL128hLGjRqvu3BPK2fu9dctWbN282ebiw0aNsLkMCSxrnbw1otlz5AC5lDKCSydS+8+aPh1Rz56ZZZvU9eSp3mwGFybQXjpSxU4YO06VsYwpq1R+xrTpuHjhX9MkvtcQAZcJLlIn0NHiGrbFLCkyF6/f4Euz6ZygHgFaR1GfOz7n/Xv3QWq/+DtLf82nHTl8BKNHjNRdeAX4+2PLxo3mGTGTQvurChYsZCbVfPSaVattmoGaUpIkCY0aN0Zpk+NNTPM5455mHAP69MXtW7ctVte8VUsQXhYzuSgxJDgYZ06fdqj2Rw8fgjaFBwYGOkSHC5tHwGWCy5kjkpoffgB7OlzzsBkrhUZ5xuIoOTdp0qROHmHnHa11nTt71s7S6orNF2q7i/9eVJc5Sa5an32KdOnTJYmxfkkd/Yljx6xnNJNDkiTZaXCzls3N5HBu9Injx0Gu2yzVSmvMr5d9w1IWl6b5+qaCFp5onjx5gk0//uTStnhy5S4TXEf//FP30TM9OFKf0JEUkiTRrUeGoKAgp7XLHhSzZMmKTJkyOcwjjWCnT5nmMB1zBGj9bZtQE5pLtxSfO3dumwdH169dw9UrVy2RtZhWrXp1kOm7JNnzVCyStiuR1LmhoaEWy5KP0IIFClrM48rE1KlTgRxXEw+OBDJEWvLDD2a3LDhCm8sCLhFcwWI6vnfvXqfgX7hwYbz9zjtOqcsbKsmdN4/NzUwtZly5RMduc0GFAhfOn8eJ49qbUv8r1iRIbUdrTgrVWoyiWQQ5vrWYSSGR9jLZagCSQIYsCLv37ok0adMmRLnsmzCbMG48Htx/YJWHvOL9yZRJvbd8qwQ1zvAsKgoBAf6aUI2OisbEcePYRF4TNJMTcYngOvv3P7h62TnWhF16dEcqMYpK3mzPugsLDTNsg8jHX5cOHRVP5bWHaVKv0cK5PWUtlSFrsICAAEtZzKalTZcO71d4cTaW2YwmCQvmzbdL60BunyZPn4rcKgcDJFhMqtb0ljxK7NymbutAjQ8+gD0GPqYM69WmheKZaOkJ4+D+g2JW7Zy+zhQjT753ieAiNyl6vXhJH1a5t94Us623k0YBHnhHM1gjNouEzEQxEr/7311N2Xv44IGqwxbVVkrrZtu2bFGbPUW+AgULglTSKRIsRNDs5NbNmxZyKCf5+vqCzvoqWrSocgYRS8YBZMyydvVqNP7yK1R8930cPaKPaj4iPBwb1q0DGVuJqi1+CKPyFStYzGMt8drVq5g2ZSqqVqiECu+8B/LIQcY/1sqpST954gS2CVUxvbdq8qvJQyrDX3f9YtcARQ19b83jdMH19MlT0CK73oDTqPTLBg30rsYQ9O2dKdjDfLZs6t1LkRk7dZj21GOpDPmNu3D+gqUsqtOCg4IxoG9/1fmVMo4eO1op2mIcubayZ/BWvWYN1K5bR5E2bWSmjrx7l27o1a07Zk6bgVu34oXjjGnT8EiHg1qHDxmG8+fOK/JjGvl9+3ZwxH8iHbLZo2t3bFi7LlH9tmHdevTo2k2V4DTlJ+l9WFhYvNumuLik0ZpcX7l8GZEREZrQYiLxCDhdcJHlkZrRWTx79v/Nly8fypYraz8BNyoZ5ESz27Tp1K2p0Ehzz//+Z/bIDYKX1oaKFS+O4iVKIEuWzBSlOtDIm+pQXUAhI42sF8yfD5qhKCSripIkCfkL2Ha2Gz2v69evEX2bAvmkHDl6lKIpOW03+OzjWmL2s15Wy5oKxevXruNfjYQ9MU30V69ciX1796qeTVSqWoWK2hyorpMnTmLMiFGg2bYpgRvXr4NmNabxttxTv3T6lGUzeOpTSpQsgfz589vkUosGWSGhlo1WbOGV8zrZOCNaLHw6Y7ZFD5bO3NLKIIDoGTXQIMCIqkLyBr5i2XKzsNH6TJ/+fbF6/VqsWrcGg4cNQ+bM6oXXiWPHHR5lX7p0CTvMHAtilnGThJIvl7KpE6Pi5FnCVvUWaRC69+wJH19fIpEskNqxT4+eVjfMXrtmu7BMVlGSG5q9bfpJ/X63TOLZ+vn5JaGg/tL/qT+mTJwEEmDmSpFFKM3EzaVbiifTdXKWa25bCalnm7dsiUXLlmDl2jVYuOQHvFFW/aCYvG/Y+rwt8ctpThZcT4Sa8OJF2/fI2PqgaFd+67ZtbC3mlvnJU4EzGfcRMwxr9T0WKqm1q9eYzUbe0ydNn4p69esn5qlUpTJs8dwfLlQvljqyRMJmLoKDgtCqWXOYw486WTUDH3vU0UcOH7Z6YKQp24UKFwbtRzSNp3tSB167al0o/bxjJ2V3OJCAaPlNM9iydvnyyy/b5TWfTnju0aUrrlsRuhGRkbBnAEez7nGjx5jVDEiShG+af4v2nTqA+hUCj2a+dT+vR5eqg7n3TDUBZ2R0ozqcqio8ceI47FmQtgVPyccHtDPfljLunJf2zTjSgdvadpopWSuzeOEiRZUOlaMDDhcvXYKSJUvSbWKgDeKNmjRJvLd2ERsTY3EEbqk8+aLr2qkLYGY5g/aczZo3B+++964lMnIa8S1fqPxDR/j89suvKnO/yDZ0xHDQyP9FzIurX37epcr7xu1bt0BrOS9K2n5FFqyjho0w29Gbo1i8RHFFFae5/Anxy5ctA82ME+7NfZMwpedqLt1c/OGDh3Dq5F+KyTTAonW5dh06pJhV04bzgoXUe0qhgZJiJRxpFwJOFVxLFi22u7NR27qcOXKgfIUKarO7fb7QkFBDteEKqd/MmEaTuqtTt64oUSq50EpoQCkRb6sgSChry/ekcRNA50IplZEkCSQkyP+fNQfQkiRB8pGUyJiN6/B9O1VCJimBz7+oj5ICm6RxSa/pjKik95auHdnwTHT/PHIEf4i1S7pWGyRJQt68eWHrsyWjho0b9PU+MWXSJLPC/MuGDeRBsBLfNIho1KSRWgg4n8YIOE1w7d+7zybVgr3tfPPtt1GgoG2L5fbWZYRyd+/+Z4UNbZOpMzc3wyODiTYtWyuqwcgUukfvnqhgwRyaZstNvm6qimFJklKMgq0VpPVAGjxZcvbbonVLkNqSRu/W9hrSuk0hG/wT0hoTecm3xmfSdBr1f/TJx0mjkl3TWiLNNpJFWrhZvmSJ3YPHP/73B4YOGmyz4E2dOrWMqQW2FJNWr1yl2vNEGlGHn5+fIh2lSFLd9enZC+bWnmp++CHadexgUdh+9MknqmeR6Wx0B6bEM8e9QMApgot+WBvWrXtRq45XderVMatS0bFal5E+dvSYU+seNXwkdv+aUtVFZxCtWbla0UCARqzUCdT/8kurvH74sflOOmnhHGJmTXSTxlm7JrXQCgsGI7SJuFWbNnJnRUKO2mSJ5ksvZcMrr71qKUuytP179sKcAUCyjEluyEXSa6VLJ4lJfmnubK7kuV7c3bx5S/EZvcihfEXrcmNGjlQclCiXeBErSRJy5sr1IkLF1fKlS2GPSlUFaTkLbZr+8/AR+dr0z4cff4RhI4dbXZPLmDEjKJiWV7p/KXt2pWiOsxMBpwguOndLzeKxnW1ILEY/8Hfetb4ukVjAAy7IFNiZzSBd/bDBQzF35mwk7E2hGdiun38G7bNR4qVCxYpQO5PKkCG9EokUcQULF1I9QCH+yNy5f5++oJF2CmIiokDBghg0ZAhInSlusVvFOhTNuBLyUxlLgTyIbPzRdrVXnrx5QLNVJdrk0PaOFU/spuX8nz4Fea4xjbd0f+b0GYwYMgy0vmUpn7k0GmQktMFcnqTxdAzO1k1bbJrZkZGFuWeblDZdk2Zg9syZiXvBKC4hkAHGd+3bJb4HCfHmvtOq2B5C2z78smY1R4Lj7UDAKYLr1F8nbV7MtbUtNPru3E0suNta0M3zO9PLflKoftywAdufm5KT78AJY8YlTU68po6gR+9eiffWLkjIWMtD6WSlRusMdG0tHDl0GH179jabjehMnDJJzApyynmIh61btsrXlv5UqlzZUnKytFnTZ9h8MCURaPP9d2ZVoqtXrIStDpbJmOeyWIck2mrC3j/2gKz6yMGxmvxKeerW/1wp2mzcrGkzbD4Gh9p18/oNszQTEi7++y96d++JwIDAhKhk3916dkdBMYhJFmnhxtqsnIoWK1YMWnicJ1oc4hFwiuDa+7898bXp+LeoeDmKFS+uYw3GI02jeFtVT1q1guol1zvnz57DyuXLFVVImbNkwaRpU5G/QH7V1UZFRVvNS4MUUr1IkmQ1L20uJq/lhJVSZvIEvmXHNtD7k5BOnVFoSEjCrdlvteb7T588AflCNEvITAKtDdFmV6XkSxcv4qCVU4aVylHcooWLrAo8Et7UydOaljnsiJaaULVaVTXZ5BnW7JmzsHfPHpvX4YjHmzduWKzn3r17sjcR+jbNSFh37dEdH9eqZXagYFqG7mOiY+jLYihesgTUzDjpvbPHpN9i5R6aqI3gsgDOrVu3cP78eQs5tEmqVLmSTRtYtanVtVTo0DtSkbiKC6q7Y7v2OG5mna1dh/Z41YY1IGqHtf06lIcMFt57/326tBhIYHTv0hW0wVQpI3VWvfv1BVkQJk0/eeKEqo6TRtJJyyld01rZjGnTlZKsxn3yaS1FdSjNsrp26ozYuFirNJQyhIWGyjNQUpkppVMH+tOPP6J185YOb/Im+ukzZKAvq4Fmxj+uW281n7kMx48fN/vc9u3dC9qk/dfJk4rF64lZYf0vXuwrVMykEGlNPSlJEooULar4HE3JLZg7DzTbJP+Ppml8nxwB3QXX5p82gjq45NVqeydJEqrVqCEvqmtL2djUzpw5ozu21hBQ+uFKkoQPPvwQDb5qaNPoleo6aaZjobSEkEXM5AoXKZxwq/hN7qB+WLQY5tZWST3Y5ru2oIV4SUo+c1u/1rohkY8oI0nJyykxQibdZAiglGYtjsyxlfLQbyooMEgpSXXcmdOn8W2Tr7Fh7XqQZ4eEQObuH1argakTJ5t9t2jGq7oikTFtmjTir+UPzTQmjBtnl+FIAmUSfJcvXkq4lb+p7zl5/IS8Rqe0FUCSJFQXfUevvn2gVsDKhMUfesdI8yAuzX4Iq/Lly1v9HZDafd2atbhw4YL8PMwS5AQZAV0FF/0YLJkeyxxo8Of1N97Aa6Vf04CSe5CgH+OxP49i80+bzHYurmzJm2+9hf6DBtjMArXrf7t/t1quRetWlvLIasu5s2Zjkxg0KWWkGRt5VlGiQzzQ5malcknj1Kgqz/7zD2hmRGq3pGXVXGfMlFFxXYQGCr/v3m12ZqGGdkIe4mvalCn4uMYHiaFHl25mDVioXJ48eUAqtYwZM9KtqpAuvWWDm9tCK9O+7Xd49PCRKnqWMrUTdGhfGz3HU3/9JVSD09F3DYVMAAAQAElEQVStcxeQKlGpHG0y7yfeVUmyPggxLW/OKjFpvrz58qFI0SJJo1JcE7/0vtJMNzwsDHQmWIpMHJEMAV0FF23yDAoKTlahHjcDhwzSg6yhaFIn89eJk2jTohU+qfkhevfoCfphGorJ58wMHjYEZHH3/Fb1F41eSY1lqQBZ8X1uQaVDP35y4bNm1WqzZKpWr4aWbVorppNa8fHjJ4ppSSPffPutpLcprmm9ZfiQoSBPGSkSVUSQgUBWMbM0zUoDFrLSNY135J7erYRgjc78HxahcdMmKFSkiLWsqtIjwiNA61pKM2MaYFSsVEkVnYRM9A6NGDpMFsTdO3cFzZ5pZpSQnvSb1p3GTBgPPz+/pNGqr8mSlnCzVKBj546wdNgnWZoSvwknPDx9+hShBnMqYKl9rkrTVXD9c+Zv0AhCz8bRD9wW1yt68mIz7bg42dry3NlzIB38jm3bsWPbNtlaj9QGQwcOQu1PPkWl98rLoVP7Djh/7pysSqC1E2s/Gpv5cbAArRmRSTmNMu0hRe7ArLWpfIXyZlXCdKIwnf+1c/sOxeqJvy8bfImRY0abpfHfnf9w767188Peftf8qdo0wOjUrgOIliIjKiLJ43ymTJmT5QwKCsJg8U4ki3TSDZ24vHrDusTDK4sVK6q6ZjIHV8pMAuWHRYtwYN9+pWTQjJgOzCxcpIhiurlIGryQlSHtHzWXh/qNtT+uR6ZMmcxlsRp//+49i3loVvr2O+8q5iHeVq1YCbI2JX4TMtHM8MGDBwm3/G0GAR8z8ZpE094ZTQhZIPKqUBFKku3TfAskNU2il5KOk1i7eg3Iuo06tGZNv5HXF75u3ARtxQyKzk4aOnCwnD521Bj5e8bUadj9226QgQGpPax16JoybQcxSZLwVZPGqF1P+awoNST37d1nMRutF1StXl0xz80bNzGo/wBZ6CtmEJG0n6xrzx7iyvwnNDQE1HmYzxGfkitnrvgLk79k2DFECBeauZkk2XRLsw3fVL7JytA79CwyMllcwg3lT7jW43vqjOlIenjlOxYEt2n99BswjaN7MkYg7xhK73YlMdP6tnkzeW2odVvl2THRsCfQ+ubAoYORW6g97SmfUIYMzxKulb4rV6mMLFmzpEgide+UCZMwb/YcRbXsIxZcKTAzjdBNcAUGBODM6TOm9Wl+X7KU7cdKOMoECZIA0T5S2ZBwPvrnn6CjKnaIGdPIYcNRv05dVH6/gjxLqlK+Ilo1byHr2mkBlqyaaMH+6pUruH7tOmizJe2RoREY/YApOMqfK8q/8soraCXWniTJvkEEYWptpkPm9abrBTRqJ0zJ0zvhqtR2SZJAHe34yROtekOgDbpKNEzjJCllO0+fOoVhg4ZYdVOU3sqaD9UlScnpP3zwEL/u2kVJKQIZq8yeNxe//m833itv3doyBQELEbly58Km7VtRuEhhWYgkZH31tdIJl1a/6d02zbR961b57DCl950cOXfv3TPRnRIdIWLLkTemdSW9p+0Pk6dNQbk330zWnqR51Fz/Lfo2Ukuay0uDrFdeTbnuTg4D6B3ZJtpP77xpeVKF5/cil3Wm7Vd7r5vgWrl8hbxIrpYRe/LRy5FBRSdgD+2EMjRyJqswUkH17t4DPbt2Q/fOXdFdLPj26NIVPcRidnzoijEjR2HXzp9B5yNRh6r0YibQ9aRv2mRMawX2rGsl4ECGPNYEV968efDKq8ldLM2ZOQu9uve0OEuijcITp0xR1VFt3bwlgSXV39T57hSDFnoP6H2xVHDU2DHIo2KkT++2JL0QXlMmTRYqTGXV1PBRI1D69TJidJ8V/QcOULVnyBKPCWmkWiW1qhK/Pj6SWXUrTP7Rto2kUcuWLMW0yVMVZxuUr3f/viBVKV1TyOrnhzJvvE6XDgUaMJBhSfmKFR2iQ4XPnj1r0UCGVJBl3yxHWRPDoYMHRf/RXV4WSIw0uSAhXbpMGZNYvjVFQBfBRQuupNYwrUzre+owyFcf7UchZ5lKIzsSHjQyCg0NBY2mKR85Or1+7ZqY8VyTzaXJk8DWLVswfsxYNPqiAapWqASaKVV8933UEWtMtAmTNpAeOngIRw4fwfFjx3Dx34t4/PgxSA1CfGjdNnehRybEg4YNRd58eR1imdYL/vn7H4s0/PyyyfthCG86C+rzz+qA3jNL+15KlCyJCVMmIb0KV1L0rtB6o0UmnicSD3RJlnCzp8/EaDFoofeM4pRClqxZMWLMKNn8Pio6WilLsjg/P7/Ee1I/7t+7N/E+4UKSJLTr2AEVhFpNkuKFHK0v7vjlZ4fWbog+WU2uWrcGZcuVMyPwJdWCa8umzaB/tC5La7eLFyxUHGiQsG7Vpg1ooCFJ8e2hcunF4JTUvHRtb8iYMSO6CTXxZ3Vq20sisRw9+//u3Em8V7pIly4d8uXPJyfR1oUFc+ejT49eUNr8jOf/cuTMgQFDBqn2f/i8mFd+6SK4Tp48YXE0ohXS9ALt27sXtB+FzGmHDBgkz3po5pMQSHU3qN8A9OvdB906dwXlo42V3zb9Wi73bZOmaP71t6ATUGm0ffv2bdAPzNsFkppnJEkSBgwaiAoWPL6roUN5aL2AniddmwuZMmXEzZs3QQOMzu074OHDh+ayyvHVqlfHD8uXqu5gaZYsF1TxZ8vmzZgwdhyIjzWrV1ssQY5yyaXUx598Iue7f0955iQnPv9DAoguaaF+2uQpdJkivC5mIbTXyzSBBhN169czI3BMc6e8p7OzZs6ZhUKFC6dMfB4jSZJqXDdt3IT9+/Zh9PCRsjGCOZwrVKqIFq1bKvJd/8svULxECdjzjxz8Dho6BPXqf25P8RRlSBDRVocUCUkiJEmS+xHaS9irew+Q02BL7zcdWzNt5gzkyxcv7JKQ4ksFBDQXXDRqPXLosFMEV0J76IWgHzj9OGidKWn4ddcvOHzoEGgTIs2sKB9tdoyNiQXxSmUT6PC3egTIUow6g48++Vixo1FPCfK7smDePKtFft/9O5o2bIRtW7ZaHLkSoQJinWDMhHGgNQO6VxNseR/2790HmkmQwLVEu7Do/CdOnSzPXCzlM02jdU+K27dnL65euUqXyYIkSejZtw9ofStZgrihmUvnrl1BddO1iFL1IQOP1t+1xcq1a6wKCUmS5NkvVPyjLQ79evXBb7/+Kv/mlIpQOwYPHWp2DZLUlktWLLPJjyC9ozR7+2nLJtT4oKbD72kC3yEhwSAL1oR7pW/qZ+p9Whs0uyQhZ6mfodng0BHDQdoBJVoclxIBzQUXrVWQOXDKqjjGUxAgq6yefXrj41rxMwhH23X//n3cuW1Z9ZJQh6UOgPJQZ/Vp7c+wfuNPqjtWKkeBVL/0rVUoVaqU7Ksxl41HelD9Z06dAlnckXUp3ZuGb5p9C3I0bBqfcE8Ca82P62X1mLWZSvbs2UHe++csmIe2Fpz6JtCm71SpU2mm0qJBxsIlP8Av2wv1KNVhGmgQMmz0SJR6uZRpUrJ7anuNDz7AiNGjZDUxlUuWwcGbDevWqzqextq7Smy8/sYbWLhksQcJLWqV/kFzwUV+627cuKE/51yDSxAg3f3ipUtBqhsaBWvBxPzZc7QgI9P4pnkzDBoyWLUaSy70/M/jR4+eXzn+9VL2l9B/yCAULFTQLmK0dkuGJzQLNCXw6muvgbzGm8ab3kuShEZNGsvq0l27f8UwMar/8quGKPP666hdtw76CzXv9l078ePmjbI3DDIKkCTJlIziPc2QSloRIIoFTSLpferUtQsKFzGvlkxapHTp0lgkhNz8xYvErDC5U216H8mEfpto00ixnljzww9sHrwkrUvpOurZM9B6t1KarXG0l2zy9Kko5mXOwW3FSSm/3YKL9iKcPHEStNmTVDekh/+udVsMGzxEVv0oVcZx7osAjVprffYZ5i1agFdee0UztQupbe/c+c9hYHLmzClmN1PQvmMH+KZKZRc9Mrixq6BJIZr1de7WFa+aWECaZLN4SwJLacTu6+srCyPq8C0SSJJIKkC/bNlQS8xE+/Tri0VLf8DgYUNBHkhyCNxoTUySpCQlrF+SwUSBAgWsZ7SQw8/PD2RBWK16dQu5UiaRJ4qy5cpi1bq1OHzsKA4ePYJDx/7EvsMHQUKQZpD0DFKWdDxmxbIVoDVwRyjR86C1SdrQTQMAR2h5a1kfWxt+g/yKtfkOLb75VjZ4ICMIcrFD0+ezf/8NcwuvttbD+Y2DQNq0aTFs1AgMGT4UpubojnJ58cIFmNt/pZY2CdW5CxfI1mhqyyjls2QVqJRfKY46zPGTJ+JTIeSV0ikuT9489GVXoH1s5BjYrsIaF8qVK7fdFMlcvP/gQahdp45DgyDJR5JnVaQelCTbhC9s/Ed7N4/+ecTGUimzd+/VU57h0gwxZSrHqEFAleAKF5T+QhzaIRZtf/8d5JX85o2bCA0J4dmVwMbTP6lSpwbp4qlz0LqtN8R7pLSNQU09xA9Zim3/5WfQOokkOdZx0eZQNfVaytOxS2dUrFTJUha8asPm3aSE8ubNK9R+y0DCMWm8q65r1f40cZOwLTzkyJEDXXt2R7Xq1Wwp5vK8D+7fx/Vr1+3mo1ChQlj4w2JZzU6zLrsJcUFYFVy3hcAaLgTWKBHuiOtYBs3rECBxQEGPhu/cvt0usqVefhlTpk9Dn/79FC3r7CLqYKGxE8bLRg6SZBmtMmVK21wTqQbbd+5o1urOZoIaFCABRGtmtpCidZ1R48agbr16thRLntdFdzSwof2g9lT/9bffYMqMaZpspLanfk8rY1FwHRaCqo8QWGfF9zNPazm3xyYE7F03slQJzbRsXVfyE+silatWETOPpShfsYKmsw/qmCzxay6NZkBkZVlDpcl1hozqjwRJqJPMuj/6+OOEW8N8dxIzzBIlre+votlxocKFMH32TJC7JcM0wAZGDh86YpOGidYjixYriinTp4LWPAsULOiQWtQGVj0+q1nBtUcIrOkiBHs8BNxAawjQD9BPCAxr+WxNp710tpShjc5khTVp6hRNBVYCDyVLWjazTsiX9JvWKYaOHI6Gjb5KGm3xmtZ3aF3OYqYkibXr1JZNuyXJ8kwuSRGnXVL7R48biw6dO5lVG+bIKVSDPbpjyYrlyJc/v9N407oiMiRSS5OecY/ePbF05QpUrFyZBZZa4FTmUxRctFl3VnAQQlUS0SYbUzEqAjRaliTtO8106dOZ7eySYkGdwNSZ0zF15gyQyXbSNC2vSTDaQo8swkg9SDMhSVKPz+tl30B2sc6jpi466LBXv77wNfEUr6ass/IULlIEzVu2wP/278XseXPw5ltvyUY8bdt/j5+2bsb2XT/LZ3jRRltn8aRHPa+Vfs0qWRLkdT+vC9p+0OCrrwyl2rXKvBtlUBRcoaEhUHMKrBu1k1l1AAE9F5K/a9/O7GiUZnlNv/kaK9euRgUNHKNag6By1aqqBCnRIRPuuQvng9SWdG9LIHPtwkJtZq1MGURB/wAAEABJREFUpSqVMWTEcJDpubW8RkinTvvtd98F4bJ05XK0adsW+d14hmWKaY2aNUDreqbxdO/r6wvyIjNu0gT0HzQIZNBE8Rz0QcBHH7JMVS8EaPMoGSRUdaJFlp6Cizw2kGNRU7zIK8e6jT+iS/duyJM3r2myLvepUqfCwCGDZdqW/jT4qiFGjR0Nax4pLNEYN2mibMZtLk8VIURHjRkD2p9mLg/HOxcB2ihMG59NhXGZMmWwav1aDBs5Qt6SQRoK53LmfbWx4DL4M3/jjTdQp15dscA7DXsPHZA3j9LmxS7dujmNczI+0Ksyol23Xj0cPn4Uh2gj6fNA7nro7CRJkvSqWpHu+xXK49Pan6VIkyRJHlGvFh1Ub6G6S50mTYo8tkSkS5dOrPksEx1dpcQZpyRJePudd9CuQ3uMnThelUd7W+rkvI4hIEkS8hfIL6s/9x85BAoH/zyMRcuWoIhQl9Ksy7EauLRaBFhwqUXKifmoM2/WogVWrFmFydOnybOAipUrJdOXZ8iYwWkckQpI78okSYKPr29igIv+ZcuWTTaxX7R0Cb5r9z2aft0UU2ZMx5oN60COUGnUrRVrZNI/etw4rF6/DstWrZBH7ROmTELLNq1B74BW9TAd7RGg3wQFPaxtU3LLMaYI+JhG8L3zEaCRWsmSJVGlWlVMmzUTfxzYh45dOqFkqVLInCVz4og8KWepU6UCdbJJ4/S6Tps+nV6kDUmX1pTKvF4G5Cm9a88eqFipIooULaqLMCEDFTKZpqNPihUrppnjWkMCy0wxAhohwIJLIyDtIUPqopatW2GqGNFPmzUD48W6R3mhqqKRnDV6Pr6+oMMJreXTIt1Rn3Ra8MA0GAFGgBFIQIAFVwISTvimRds8efLgjbJlMXveXPy2539o17ED3iv/vmweTelq2ZAkSZcZgFL9NPNTiuc4RoARYARcgQALLiegTjOrxk2bgA5eJFNh8rD+9rvvqDa9VmKRhBztb1JK0zquSNEiWpNkeowAI8AI2I0ACy67oTNfUJIkZMiQQfYSMGf+POze+wfII/RndWojb758IKFjvrS6FEmSkCatY5Zt6moCsmfPrjYr53NXBJhvRsCNEPBxI14NzyoJq3qf15P9kpEV2k9bNuGtd97WRaXnIwRX+vTpdcdEkiSH9ivpziBXwAgwAl6HAAsuDR45HVcwb/FC7PjlZ/QbNBDkCTq3WMuSJP32IEk+Pk7xqKDGUEQDCJkEI6ApAjHXryP6n7OI3LodEctXIXTEGIQOHYGgNt8jsGGT+FC/IQLrNZBDQJ0vEFCrbnz46DME1PwkRfCv8TH8q9RQGWrCv+bHL2h8UjueNtXxaT1R55cixNcd2OA5P980R+iwkYhYskzwvQPRf/+DuGCv9BZr9V1gwWUVopQZcuXOhY8/+Vh2LLpdCCvy8FCuXDmkF+pBLdSAKWt0XQwLLtdh7+k1x4WGIvbxY8RcuozoY8fx7I89eLbrF0Tu3IXI7TtF570dkZu3ImL1OoRNmY6Q/oOE4GmHgPoN4P/BJ/Cv/hH8q30A/8o14F+pOvzLV8HT9yrh6TsVEPjV1whq9R1CR41F2Kw5gt4ORP78C6LP/IOYGzfjw53/EHP3rhxi79+XeSF+Yv39ERsUlCKQEIkLj4C6EI64oOAXNJ48fUH/0SNR5z0R4uuOufmcn4uX5baHzV0g+B6DoNbfg4Tl03crym3zr1gtvp3VPoQsFIUwDBLCLmTgUITPW4jITVviMduxE89EW6P2HxTC7yxi790HnnnW+R4+nv7j0Kp9kiTJx2jM/2GRfBjckBHDZcei5LtMkvSbWWnFv710SHBJkue2z15cuJx1BGKuXBHCaC/CZ85GcJ/+CGrbAUEt2yLo6+YIbPQ1AsV3UAtx36mrnB4yeDhCho9G6EgxOxICJ3T0OISOGY+waTMQsXY9nv3+hxA8fyP2zl3EBQYhjg6yDQ1DXIQQJpGRiIuOBmJjrTPmbjni4uS2xQnhE0ftFAJfFopCGEYLYffst90I/2EpQsdOgIzZyLEIGTEaIQMHI7h7L8izzMbfIFCEoGatxHNoj5B+gxD50ybE3r7tbmjI/LLgkmFI+Yc2BRctVhQVK1VCf6H++33fHkybOQNly5YFqQGN4NlAkqSUjGscQ4JLK5JMx/0QiAsMFCP2e4g+dx5Rx08i6uhxRB35E8/EaD5y42bRWY5HUOvvQGo2mgX4VxUzIJr5iFlCYJNmCOk7AOErViNqzz5Enz6N6LPnEC1mWDHXriP2v7uIffAAcf4BiBMCSJ4VxMQAFEgAiQ7b/RBzMceEGWEnMIyLiBSzviDEPhQzvNt3EHP1GqIv/Cuewxk8+98fCB0/CQFfNMLT9yvDv0pNBAgVaXD7zghftATP9h1A1J/HEHXyL7kcDRJc3LJk1fsku+MbkH+87zu0B51WSl4sJk6djM+/qC9bCRoJHkmSkDpVat1ZeoktCnXH2NUVxNy8JXdk4XPni1H6UAT37idG6r0R3KELgjp1Q3Dn7gju2gMh3XqKeBG69UJIzz4IHTdRqKe2xqujhMqPZgFxYWIGRDMf6kBd3TCuXx0CJOTCw0Eq0qgTJxG+YBFC6B0QzztEPOvgLj0QTO8B3Q8YgnCxBhf97yV1tHXK5fWCiywBCxcpgpoffiD7jNvx6y60atMa75cvj9y5c1v04K3TM1FPVlKf1d6cWbJktrcol3MFAkJoxNH6zIOH8es4YmYTc+WqEC7/yOo2WvwnNR2NrmmUTesngQ0ag1RH4UuWg9ROUXv3I+rgITHDOoGYfy+CBJusmhOqKkRFe4g6zhUPx43qpIEHCTShho19+BDyjPvQETzb/TvCxRpc0Lct8FTMrAM+qCULNXpv6D2LuXEDsUKFCfEe6tlarxRcZJH3etk35L1VdBDgD8uWYvS4sShWvJguput6PkC9aTvrSBG92+Fp9EnFFnXsOCJ+3IiwGbMRNmkqaD0oZPAwBPfqK2ZLncV6UhvQmkbgNy2EOu972cAhcucuyGo6f3/EiVE2qIPyNHC4Pc5BQAinWKFKjjp6TJ6py+9Z8zYI6dIdIUNHyO9kxIafhCB7ojk/XiG4yNIvY8aM8tlGvfr0xi+7f8WCxYvkU1npGIuMmTIqOrLVHG03JEguqtyQbfdjWaxLyIvvYq0nLjhErE0EixAEmv2QRV1g6+8RUPtz+Nf8RIx0K4vr+gju2BVhEyYjYuVqRKz/EWSBJxswnDqDmFu3ERcSClrMl9eM3A8R5tjdEKAZmlAV0xrms99+l9/JsIlTEPBJHZAFaFDz1nj2+/9klSRZlDoyK/M0wZX4qCVJQtFiRfFNs2/Ro3cvrFq3Bpu2b0XDxo1k57SSJCXm5QvzCOTKk9t8IqfYjACtAcWQtd3u/yFi9VqEL1uB8IU/IGzyNLFu1BeBTb9FQJ368K8lfuykhhFrDWRRF/P3P4gV6j9SAyI6xuZ6uQAj4EoE4kJCEH3+AkL6D0bAZ5+D1NWho8bI62Vkuk8GOrbw53GCK1PmzOjYpTM2b9+GZatWolPXLmjY6CuQyssIloC2PBxX55Uk5xiAuLqdetRPI8pnv+5G6LBRIBVKYN0v4P9hLdlyK7BZa5BKL2z6LITPmS8E12KQSiXqz6OIvXsPVFa2sGM1nh6Phmm6GoGoKHkQFrnzF3m9LGT4KNBgDUL1qJY1txZcZLJetlw5kA/Abj17YNuundgl1IDNWjRHbjFTSJMmjceqACVJ0t1whFSsPr5u/YpAy38kUGKu30DU4T/x7JffIG+S3bQF4TPngCyvZJNw2hRbsRr8q32IkEFDEbnzZ8RcvISYe/cRFxAYr7oTP1xZfUeCiYKWTDItRsDdECA1eWSkTVz72JTbIJnpzKoJkyfJ6r/J06bKXtebfN1UXsPyplkVCW49H4mPj49TTO5hsH+x9+7JQil07HgEdeiMoJZtEdjkWwQ2bYbgdp0Q0m8gQsQokbwyhI6dgPAVq0B7m8jrAqlEaK0K/I8RYAR0Q8DQgouO7XjltVfx3vvvoV79z7F46RL5dGDaX1W1ejUUKVoUmTJn0sTbum4IuzFhSZLg4+sLt/8nZjW0NhRz4yaiT59B1LETsqAhw4fwufNlI4eAT+vCv8ZHkE18636J0BGjEblpK6KPnwRtmo25clVW48U+fRpvjUdqDTFSdHtsuAHegoBHtdNwgiurX1a079gBE6dMwow5szFtxnRMnj4NAwYPQunXyzjFsay7POFYnTtOUrVmypTRXeCQ+SQBE7ltB8LGT0KIUNUF9+yDoI5d5RDcpTuCaUNl914I7t5b3mhLe5fIrDz20WOQNZ8tena5Qv7DCDACTkfAMIIrXbp0mDVvDnb++gtatG6FKtWq4bXSr8EvWzaw26GU70WcmEVE06g/ZZJmMYR7hgwuFFxkXhscHO+y5tYtef8RCabofy/KDlPDZs1FUJv2CPisHsjclhyskkqPfN1F/LQJZBwhOxo9Hr+RlpyN0jqVbPggaGsGFBNiBBgBpyJgGMFVOHUaFLx4GVJAgFMBcPfK9OSfzvvK9lI2PasA4sTn8WOQwUPEqjUImz0PtG9J3kw7ZDiCe/UTqrwuCGr1PYJatEHQty3lQEdURCxfiegzZ2TBRmtLHulgVV/0mToj4JYIGEZwvS5G1qmnzwJZZpEbkUDRQUWs+zHeEisoGLITTrLGckuYdWJadPo6UZbJpkmTBpky2jjjEjMZ2vRKXhlI9RZHzy4oCHFibYjcCJFQIi/VAXW+gP8HteBfsSr8a9UF+cIj8/CIZStk10TyZtrffkf0X6cQI9amyNmrTFPnWSb4HyPACBgeAcMIrhp4zopQgZEbEfKRFjZ5Kvw/+hQBdesjqFlLec2CRuS0aZNc8kef/AtxgUGGB1kPBklVGKWzIE+XPj0yZsqUjH0SHqSuI2ecJFwi1qwDzXxoEy0ZOpCVXUjPvvLRCQFffIWAOvXhTzvnRaB1JXkz7dVroPOPZGGkcxuSMc83OiPA5BkB5yDwXFo4pzJztbwKCUVg5p8QZDTbIhc2z/7YCxqR06bN0AmTQZ6ryRpMnqF92Qh08Fr44qVCffS3GWKeEy1Jku77uFLdvBW/ebZRUwR8Wg+EM4XAZq0Q3Lmb7B08bNpMWb0XvnAxyNAhcut2kO8y2rsUFxAA8hQBEk7iOYL/MQKMACOgAQIuF1zEQEMhuGxqC3WCFITaiPbMxAYGyr7Zov/+B+HzFyKoTTuQ12t/2gha/SME1KoDUk8F9+iD8BmzhSpqAyK3bEPkzl1iAf83kH+3qMNHEs+eib17V8zkAuPPBbKJMSdlFm0noeCrs1Vh6rAwkACKuXYDsY8egXAmvGVBRG6HqH7BCztqddJz52oYAUZARoDkhnxh4Y+uSXkEdZpxiS9tP6JDpU6WFu1jHz8BHaIWdeAgwleuFov/02RP2mR9FjJsFMiTcUi/QQghr9rtOyOodVQns2gAAAuTSURBVDt5phHQoAkCG4rwdXMEtfoOQd+1R3CnriJ0iw9kXi3UYsFUjkLvfrJH5PB5C2AthI6bgMRyVDYhkKk2nX1DJtxtvkcQBaEmDRQ8kMVc4BeNEPhlYwQ3bwPs2actZibU0pvc8y0jwAgwAkZAwOWC600x28rkCiSEYJPd7ohZG5lH09pNXEio7Lk49vFjsQbzALF37siGATGXLiP6n7OIPnVGqMGOi3AsPhw5iqj9BxC173nYux/kpTv8h2WwFiI3bnlRLqE8fR88HE/72HFEn/knPly4COKB1pZibt8GBTrWIlV4mK7IueS56NoiJs4IMAKegIDLBdc7QnB5gG8Gp78Lkqgxq8COvsWlLp+XdaHqIFEuzggwAl6PgKLgok2nhXx8UFzAo6e6KIug/7bofMUXf+xAILsoo6fgeoWfjUCYP4wAI2A0BBQF15tvv4XJmf3QF74g4aIX05/DR9SgF3XPp5tNxyaSQMzPgktHhJm0ByDATXARAoqCi7yOp5EkPEOcCPpwlkaQbcAdo0DB/k86UZQEjPjS/JNWUEwlAn8YAUaAETAaAoqCK4HJEHERIYIenzeE0OKO0TFkMzhW3GJpPYWixYo5kRFgBBgBKwhYFFz3ROFwEbT+0CyBrAnpW2vaWtBzFxo0K9ILw3RiYOEuODCfjAAj4F0IWBRc54WqUA840gmir4jAH+MiQIY5xuWOOWMEGAFvRsCK4NIHmnyCbEke0QsUjPspaVzWvIwzbi4jwAiYImBWcP0nZlt3RTAtoMU9WxNqgaK+NArxwEJfgJk6I8AI2I2AWcH1m05CK7dgtSp3igIF437opdDT8MO4LWfOGAFGwBICRkmjPioFL8FBwdgbE5Ui3tEIMiSoIoRWakcJcXldESBrT19da2DijAAjwAjYj4Ci4Lp06RJCwrS3J6QjCd8Tgst+drmkMxCggQUFZ9TFdTACjAAjYCsCioIrNCQYMTExttKymj+fEFolRLCakTM4FwGT2rKK+8wi8IcRYAQYASMioCi49GK0lhBatPdIL/pMVxsEsonnlFUEbagxFUaAEWAEtEXAaYIrm+D7Q+4MBQrG/7wkWNTTubIgzx9GwBwCHM8IWEXAKYKLjDLqsUNdqw/D1gyRokCcCFp/svAAQ2tImR4jwAhoiIBTBJefYPh9EfijLQKh2pJLpMbq3EQo+IIRYAQMiIBTBNfLkJCHR/EGfPzKLOVSjuZYRoARYAQMgYBTBBdtOOZRvCGeNzPBCDACjIDbI6C74CI1YSWebenyogQJqnqscZF3E0Hagz/cNEaAEXBnBHQXXI2F0CJPDO4MklF51963SXxLWVUYjwP/ZQQYAWMioKvgIrPqqtC1CmOi6uZcFRCDDTdvArPPCLgNAsyo7QjoKlXKiQ4wk+08cQkXIpBG1M1+CgUI/GEEGAHDIqCr4HpLCC5WExr22SsyRod8KiZwJCPACDACBkFAN8FFDnXfFoLLIO10PhtuWiMdZ0Ibxt2UfWabEWAEvAAB3QTXR2JtK4sXAOhpTeT1LU97otweRsDzENBFcNGerSY829L9bdFjLaqs7lxzBS5AgKtkBDwKAV0E16tCaLFRhv7vCc1otVbrvS6enf6ccw2MACPACNiPgOaCizpSsiakb/vZ4pJqEND64ZEhTSYWXGqg5zyMACNgLwIalNO67wOpCV/RgDEmYR2BTNaz2JSDLAr1UD/axARnZgQYAUbACgKaCy7qTEvxqN0K7Nok054rLWe2OQRbNPAQX/xhBBgBRsCwCGguuMoKocWdn2Gft0XGColnR9sYLGYym8gJjAAjwAg4BwHNBVcV0fk5h3WuJY3GWGcXkNI6l/jiDyPACDAChkVAU8FFasI3Ne5MDYucBzKW3gPbxE3yTgS41Z6NgKaCq4QQWjxid98XJod4fu7LPXPOCDAC3oKApoLrNW9BzSDt1NIwg5pUmP5wYAQYAUbA4AhoJrhoplVU7xG7wcF0NntxGldYjJ+fxogyOUaAEdADAc0EF1mj5dCDQ6bpFATo+aV2Sk1cCSPACDACjiGgmeDKLPjIwSN2gYLzPjEaVpVFPDutVY8asmdEUswTI8AIuAgBzQRXdtHxZXNRI7y12hhopyzM460gcrsZAUbA7RDQTHCRmycesbvd809kuFLiFV8wAoyA2yHgZQxrJrjIsa6XYefy5oYLDrSac5WHZq+C4Io/jAAjwAjoh4AmvRU5Z31ZqAr1Y5MpKyEQICK1EFxpBB06+Vh88YcRYAQYAcMjoIngKi6EFvsn1ONZW6b5RCRrIbjIYwareQWY/GEEGAG3QEATwVVGCC63aK2HMRmoUXuyCzqavAiCDn8YAUaAEdAbAYf7KyJQVm8umb4iAkGIE/8Vk2yKLCwGHvQcbSrEmb0OAW4wI2AUBBzur7KKlrwkOj7xxR8nIkAqwiiN6ssvnp/DL4JGvDAZRoARYASsIeBwf5VddHq0+dhaRZyuLQIkuJ5pQJLWtmiNSwNSTIIRYAQYAacg4AMHq8ktymcRgT/ORYAEV7QGVdLIhS0KNQCSSTACjIDTEKB+y6HKXhMzLoeJOMSB9xbWQnCRf8Ji3gsht5wRYATcEAGHZc7rbthoT2CZ/BT6a9AQmm3RdgYNSGlBgmkwAowAI2AVAYcEl58gX0TMuMQXf5yMQKyoL0QERz+0RknrXI7S4fKMACPACDgLAYcE13tCaPk6i1OuJxkCNOMK0MAY/s1kVPmGEWAEEhHgC8MiYLfgolF6VSG4DNsyD2dMixlXKoFRA/ZRKFDgDyPACLgTAnYLLlYTuvYxk+AiJ7uOcJFPFM4kAn8YAUaAEXAnBOwWXEXFbMs99/+40+MxzyuZw5tPtZ5CM+Z6PNuyDhTnYAQYAcMhYLfgKiGawo51BQgu+kQ4WC/NmF92kAYXZwQYAUbAFQjYLbhKiRkXjdpdwTTXCYfNMmj/XTHxDBlL1yLAtTMCjIDtCNgluMiSkDo+26vjEkZAgPxLfsdqQiM8CuaBEWAE7EDALsH1uhipU+dnR31cRCME7DXMoEFHDyG0cmrEB5NhBBgBT0HAfdphl+CqKwSX+zTRMzm11zijpnh2b4jgmahwqxgBRsAbELBZcNGi/jvc8bnlu1FQPLd2YrbFRjVu+fiYaUaAEXiOgM2Ci047po2rz8vzl4sQsMEwRuawmPg7Vggt3sIggOAPI8AIuDUCNgkuylzGrZvrOczTUTJqBxCUtw988ZLnNJ9bwggwAl6MAMki1c2n0frLQt2kugBn1A0B8nhRwsqzoFnZKyLPQiG0CunGCRNmBGxAgLMyAhogYJPgyi4qZG/wAgQDfNIIHl4VwdyHrAdrCaHVHz7IbC4TxzMCjAAj4IYI2CS4qouOkDpMN2ynx7FMD66REEp5RcvoMEjxhVTiD83EyGv/XDHL6izS2exdgMIfRoAR8CgEqP9T1SASWB+LjlA5M8e6AgFau5opBFRP8VxoQzF9TxbXw0Qo4AqGuE5GgBFgBJyAgGrBRWsl2ZzAEFdhGwIZRHY6Xqa+mA1XE4FM3kUUfxgBRoAR8FgEVAkuWi+pJDpFj0WBG+ZRCHBjGAFGwLMRUCW4aKbF3hY8+0Xg1jECjAAj4C4IqBJcb4vZVkF3aRHzyQgwAoyAYRBgRvRAwKrgIku1xmKxn/YE6cEA02QEGAFGgBFgBGxBwKrgor1AuW2hyHkZAUaAEWAEGAEdEVAUXAUKFkSTtOnQXKgIG4jZlo71uytp5psRYAQYAUbARQgoCq5ixYuj/R+70eHEUbxy4ghe4sAY8DvA7wC/A/wOuOAdQFraRZxcQioKruRZ+I4RYAQMjQAzxwh4GQIsuLzsgXNzGQFGgBFwdwRYcLn7E2T+GQFGgBEwDgJO4YQFl1Ng5koYAUaAEWAEtEKABZdWSDIdRoARYAQYAacgwILLKTC7fyXcAkaAEWAEjILA/wEAAP//5dFpiAAAAAZJREFUAwA94BtIzPCZigAAAABJRU5ErkJggg==";
+
+    let state = {
+      rows: [],
+      activeTab: 'input',
+      viewMode: 'grouped',
+      editingUid: null,
+      printProjectId: null,
+      printType: 'spk'
+    };
+
+    function makeUid() {
+      return 'row_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now();
+    }
+
+    function loadInitialRows() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+      return INITIAL_BUNDLE.projects.map(p => ({ ...p, uid: makeUid() }));
+    }
+
+    function loadCloudUrl() {
+      try { return localStorage.getItem(CLOUD_URL_KEY) || ''; } catch (e) { return ''; }
+    }
+
+    function saveCloudUrl(url) {
+      cloudUrl = url.trim();
+      try { localStorage.setItem(CLOUD_URL_KEY, cloudUrl); } catch (e) {}
+    }
+
+    async function syncToCloud(showSuccessToast = false) {
+      if (!cloudUrl) return;
+      try {
+        const res = await fetch(cloudUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ rows: state.rows })
+        });
+        const data = await res.json();
+        if (data && data.ok && showSuccessToast) {
+          showToast(`Berhasil mengirim ${data.count} baris ke Google Sheets!`);
+        }
+      } catch (err) {
+        if (showSuccessToast) showToast('Gagal sinkron ke Cloud: ' + err.message, 'error');
+      }
+    }
+
+    async function pullFromCloud(showMsg = true) {
+      if (!cloudUrl) return;
+      try {
+        const res = await fetch(cloudUrl);
+        const data = await res.json();
+        if (data && Array.isArray(data.rows)) {
+          if (data.rows.length > 0) {
+            state.rows = data.rows.map(r => ({ ...r, tanggal: formatTanggal(r.tanggal), uid: r.uid || makeUid() }));
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.rows)); } catch (e) {}
+            refreshProjectDatalist();
+            if (state.activeTab === 'daftar') renderDaftar();
+            if (state.activeTab === 'rekap') renderRekap();
+            if (showMsg) showToast(`Berhasil memuat ${state.rows.length} baris dari Cloud!`);
+          } else if (showMsg) {
+            showToast('Sheet Cloud masih kosong. Klik "Kirim Semua Data ke Cloud" untuk unggah data awal.', 'info');
+          }
+        }
+      } catch (err) {
+        if (showMsg) showToast('Gagal mengambil data Cloud: ' + err.message, 'error');
+      }
+    }
+
+    function persistRows() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.rows));
+      } catch (e) {}
+      if (cloudUrl) syncToCloud(false);
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'info'
+          ? 'bg-slate-800 text-white'
+          : 'bg-emerald-600 text-white';
+      el.className = `${colors} px-4 py-2.5 rounded-lg shadow-lg text-xs sm:text-sm font-medium transition-opacity`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    let confirmCallback = null;
+    function openConfirm(msg, onOk) {
+      document.getElementById('confirm-message').textContent = msg;
+      confirmCallback = onOk;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirm() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      confirmCallback = null;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatTanggal(val) {
+      const raw = String(val || '').trim();
+      if (!raw) return '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+      if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+        const d = new Date(raw);
+        if (!isNaN(d.getTime())) {
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          const day = String(d.getDate()).padStart(2, '0');
+          return `${y}-${m}-${day}`;
+        }
+        return raw.slice(0, 10);
+      }
+      return raw;
+    }
+
+    function statusBadgeClass(status) {
+      const s = (status || '').toLowerCase();
+      if (s === 'selesai') return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      if (s === 'on progress') return 'bg-amber-100 text-amber-800 border-amber-200';
+      if (s === 'revisi') return 'bg-purple-100 text-purple-800 border-purple-200';
+      if (s === 'batal') return 'bg-rose-100 text-rose-800 border-rose-200';
+      return 'bg-blue-100 text-blue-800 border-blue-200';
+    }
+
+    function buildOptionsHtml(items, placeholder) {
+      let html = placeholder ? `<option value="">${escapeHtml(placeholder)}</option>` : '';
+      items.forEach(it => {
+        html += `<option value="${escapeHtml(it)}">${escapeHtml(it)}</option>`;
+      });
+      return html;
+    }
+
+    function initStaticDropdowns() {
+      const fStatus = document.getElementById('filter-status');
+      INITIAL_BUNDLE.status.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        fStatus.appendChild(opt);
+      });
+      const fJenis = document.getElementById('filter-jenis');
+      INITIAL_BUNDLE.jenis.forEach(j => {
+        const opt = document.createElement('option');
+        opt.value = j;
+        opt.textContent = j;
+        fJenis.appendChild(opt);
+      });
+      refreshProjectDatalist();
+    }
+
+    function refreshProjectDatalist() {
+      const dl = document.getElementById('existing-project-ids');
+      const seen = new Set();
+      dl.innerHTML = '';
+      state.rows.forEach(r => {
+        if (r.id_project && !seen.has(r.id_project)) {
+          seen.add(r.id_project);
+          const opt = document.createElement('option');
+          opt.value = r.id_project;
+          opt.label = r.nama_project;
+          dl.appendChild(opt);
+        }
+      });
+    }
+
+    function suggestNextProjectId() {
+      let maxNum = 0;
+      state.rows.forEach(r => {
+        const m = /^PRJ-(\d+)$/i.exec(r.id_project || '');
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      });
+      return 'PRJ-' + String(maxNum + 1).padStart(3, '0');
+    }
+
+    // Dynamic Unit Card Creation & Cascading Logic
+    function createUnitCard(initialData = null) {
+      const card = document.createElement('div');
+      card.className = 'unit-card bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4';
+      card.innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+          <span class="unit-title text-xs font-bold uppercase tracking-wide text-slate-700">Unit Pompa #1</span>
+          <button type="button" data-action="remove-unit" class="btn-remove-unit px-2.5 py-1 rounded-md text-xs font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 transition">
+            Hapus Unit
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Jenis Aplikasi <span class="text-rose-600">*</span></label>
+            <select data-field="jenis" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              ${buildOptionsHtml(INITIAL_BUNDLE.jenis, '-- Pilih Jenis --')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Jumlah Pompa <span class="text-rose-600">*</span></label>
+            <select data-field="jumlah_pompa" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              ${buildOptionsHtml(INITIAL_BUNDLE.jumlah_pompa, '-- Pilih Jumlah --')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Kode Pompa <span class="text-rose-600">*</span></label>
+            <select data-field="kode_pompa" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              ${buildOptionsHtml(INITIAL_BUNDLE.kode_pompa, '-- Pilih Kode Pompa --')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Model Pompa <span class="text-rose-600">*</span></label>
+            <select data-field="pompa_select" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="">-- Pilih Pompa --</option>
+            </select>
+            <input data-field="pompa_manual" type="text" placeholder="Ketik model pompa manual..." class="hidden mt-1.5 w-full rounded-lg border px-3 py-2 text-sm manual-highlight focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Kode Motor</label>
+            <select data-field="kode_motor" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              ${buildOptionsHtml(INITIAL_BUNDLE.kode_motor, '-- Pilih Kode Motor --')}
+            </select>
+            <p data-field="motor_hint" class="text-[11px] text-slate-500 mt-1">Pilih Kode Pompa terlebih dahulu.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Motor / Daya (Input)</label>
+            <select data-field="motor_select" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="">-- Pilih Motor / Daya --</option>
+            </select>
+            <input data-field="motor_manual" type="text" placeholder="Ketik motor / daya manual..." class="hidden mt-1.5 w-full rounded-lg border px-3 py-2 text-sm manual-highlight focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">[Auto] Motor / Daya Final</label>
+            <input data-field="motor_final" type="text" readonly placeholder="Otomatis terisi..." class="w-full rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold px-3 py-2 text-sm focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Head</label>
+            <input data-field="head" type="text" placeholder="Contoh: 40 METER / 9 BAR" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Capasitas</label>
+            <input data-field="capasitas" type="text" placeholder="Contoh: 150 LPM / 500 GPM" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Status <span class="text-rose-600">*</span></label>
+            <select data-field="status" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              ${buildOptionsHtml(INITIAL_BUNDLE.status, '')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Catatan</label>
+            <input data-field="catatan" type="text" placeholder="Contoh: TELAH DIKIRIM 2026/11/30" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+      `;
+
+      const statusSel = card.querySelector('[data-field="status"]');
+      statusSel.value = 'On Progress';
+
+      if (initialData) {
+        card.querySelector('[data-field="jenis"]').value = INITIAL_BUNDLE.jenis.includes(initialData.jenis) ? initialData.jenis : 'LAINNYA';
+        card.querySelector('[data-field="jumlah_pompa"]').value = initialData.jumlah_pompa || '';
+        card.querySelector('[data-field="kode_pompa"]').value = INITIAL_BUNDLE.kode_pompa.includes(initialData.kode_pompa) ? initialData.kode_pompa : 'LAINNYA';
+        updateCardCascading(card, false);
+
+        const kp = card.querySelector('[data-field="kode_pompa"]').value;
+        const jn = card.querySelector('[data-field="jenis"]').value;
+        if (kp === 'LAINNYA' || jn === 'LAINNYA') {
+          card.querySelector('[data-field="pompa_manual"]').value = initialData.pompa || '';
+        } else {
+          card.querySelector('[data-field="pompa_select"]').value = initialData.pompa || '';
+        }
+
+        if (initialData.kode_motor) {
+          card.querySelector('[data-field="kode_motor"]').value = INITIAL_BUNDLE.kode_motor.includes(initialData.kode_motor) ? initialData.kode_motor : 'OTHER';
+        }
+        updateCardCascading(card, true);
+
+        const km = card.querySelector('[data-field="kode_motor"]').value;
+        if (jn === 'LAINNYA' || kp === 'LAINNYA' || km === 'OTHER') {
+          card.querySelector('[data-field="motor_manual"]').value = initialData.motor_input || initialData.motor_final || '';
+        } else if (!INITIAL_BUNDLE.pompa_auto_daya[kp]) {
+          card.querySelector('[data-field="motor_select"]').value = initialData.motor_input || initialData.motor_final || '';
+        }
+        syncCardMotorFinalOnly(card);
+
+        card.querySelector('[data-field="head"]').value = initialData.head || '';
+        card.querySelector('[data-field="capasitas"]').value = initialData.capasitas || '';
+        statusSel.value = initialData.status || 'On Progress';
+        card.querySelector('[data-field="catatan"]').value = initialData.catatan || '';
+      } else {
+        updateCardCascading(card, false);
+      }
+
+      return card;
+    }
+
+    function updateUnitHeaders() {
+      const cards = document.querySelectorAll('#unit-items-container .unit-card');
+      cards.forEach((card, idx) => {
+        card.querySelector('.unit-title').textContent = `Unit Pompa #${idx + 1}`;
+        const btnRemove = card.querySelector('.btn-remove-unit');
+        if (cards.length <= 1) {
+          btnRemove.classList.add('hidden');
+        } else {
+          btnRemove.classList.remove('hidden');
+        }
+      });
+      document.getElementById('unit-count-label').textContent = `${cards.length} unit pompa siap disimpan dalam project ini`;
+    }
+
+    function updateCardCascading(card, preserveValues = false) {
+      const jenis = card.querySelector('[data-field="jenis"]').value;
+      const kodePompa = card.querySelector('[data-field="kode_pompa"]').value;
+      const pompaSel = card.querySelector('[data-field="pompa_select"]');
+      const pompaMan = card.querySelector('[data-field="pompa_manual"]');
+      const kodeMotorSel = card.querySelector('[data-field="kode_motor"]');
+      const motorSel = card.querySelector('[data-field="motor_select"]');
+      const motorMan = card.querySelector('[data-field="motor_manual"]');
+      const motorFinal = card.querySelector('[data-field="motor_final"]');
+      const hint = card.querySelector('[data-field="motor_hint"]');
+
+      const isJenisManual = jenis === 'LAINNYA';
+      const isPompaManual = kodePompa === 'LAINNYA' || isJenisManual;
+      const isAutoDaya = Boolean(INITIAL_BUNDLE.pompa_auto_daya[kodePompa]);
+      const isManualMotorList = Boolean(INITIAL_BUNDLE.pompa_manual_motor[kodePompa]);
+
+      const prevPompa = pompaSel.value;
+      pompaSel.innerHTML = '<option value="">-- Pilih Pompa --</option>';
+      if (isAutoDaya) {
+        INITIAL_BUNDLE.pompa_auto_daya[kodePompa].forEach(item => {
+          const opt = document.createElement('option');
+          opt.value = item.pompa;
+          opt.textContent = `${item.pompa} (${item.daya})`;
+          pompaSel.appendChild(opt);
+        });
+      } else if (isManualMotorList) {
+        INITIAL_BUNDLE.pompa_manual_motor[kodePompa].forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p;
+          opt.textContent = p;
+          pompaSel.appendChild(opt);
+        });
+      }
+      if (preserveValues && prevPompa) pompaSel.value = prevPompa;
+
+      if (isPompaManual) {
+        pompaSel.classList.add('hidden');
+        pompaSel.required = false;
+        pompaMan.classList.remove('hidden');
+        pompaMan.required = true;
+      } else {
+        pompaSel.classList.remove('hidden');
+        pompaSel.required = true;
+        pompaMan.classList.add('hidden');
+        pompaMan.required = false;
+      }
+
+      if (!kodePompa) {
+        kodeMotorSel.disabled = true;
+        motorSel.disabled = true;
+        motorMan.classList.add('hidden');
+        motorFinal.value = '';
+        hint.textContent = 'Pilih Kode Pompa terlebih dahulu.';
+        return;
+      }
+
+      if (isAutoDaya && !isJenisManual) {
+        kodeMotorSel.value = '';
+        kodeMotorSel.disabled = true;
+        motorSel.innerHTML = '<option value="">Otomatis dari Data Sheet</option>';
+        motorSel.disabled = true;
+        motorMan.classList.add('hidden');
+        const chosenPompa = pompaSel.value;
+        const found = INITIAL_BUNDLE.pompa_auto_daya[kodePompa].find(x => x.pompa === chosenPompa);
+        motorFinal.value = found ? found.daya : 'Pilih Pompa';
+        hint.textContent = 'Daya otomatis diambil dari tabel referensi pompa paket.';
+        return;
+      }
+
+      kodeMotorSel.disabled = false;
+      const kodeMotor = kodeMotorSel.value;
+      const isMotorManual = isJenisManual || kodePompa === 'LAINNYA' || kodeMotor === 'OTHER';
+
+      if (isMotorManual) {
+        motorSel.classList.add('hidden');
+        motorMan.classList.remove('hidden');
+        motorFinal.value = motorMan.value.trim() || 'ISI MANUAL';
+        hint.textContent = 'Mode manual aktif (kolom kuning) — ketik spesifikasi motor/daya.';
+      } else {
+        motorSel.classList.remove('hidden');
+        motorMan.classList.add('hidden');
+        const prevMotor = motorSel.value;
+        motorSel.innerHTML = '<option value="">-- Pilih Motor / Daya --</option>';
+        const list = INITIAL_BUNDLE.motor_map[kodeMotor] || [];
+        list.forEach(m => {
+          const opt = document.createElement('option');
+          opt.value = m;
+          opt.textContent = m;
+          motorSel.appendChild(opt);
+        });
+        if (preserveValues && prevMotor) motorSel.value = prevMotor;
+        motorSel.disabled = !kodeMotor;
+        motorFinal.value = motorSel.value || 'Pilih Motor';
+        hint.textContent = 'Pilih Kode Motor lalu pilih kapasitas/tipe motor.';
+      }
+    }
+
+    function syncCardMotorFinalOnly(card) {
+      const jenis = card.querySelector('[data-field="jenis"]').value;
+      const kodePompa = card.querySelector('[data-field="kode_pompa"]').value;
+      const kodeMotor = card.querySelector('[data-field="kode_motor"]').value;
+      const motorFinal = card.querySelector('[data-field="motor_final"]');
+
+      if (INITIAL_BUNDLE.pompa_auto_daya[kodePompa] && jenis !== 'LAINNYA') {
+        const chosen = card.querySelector('[data-field="pompa_select"]').value;
+        const found = INITIAL_BUNDLE.pompa_auto_daya[kodePompa].find(x => x.pompa === chosen);
+        motorFinal.value = found ? found.daya : 'Pilih Pompa';
+      } else if (jenis === 'LAINNYA' || kodePompa === 'LAINNYA' || kodeMotor === 'OTHER') {
+        motorFinal.value = card.querySelector('[data-field="motor_manual"]').value.trim() || 'ISI MANUAL';
+      } else {
+        motorFinal.value = card.querySelector('[data-field="motor_select"]').value || 'Pilih Motor';
+      }
+    }
+
+    function resetForm() {
+      state.editingUid = null;
+      document.getElementById('project-form').reset();
+      document.getElementById('f-tanggal').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('f-id-project').value = suggestNextProjectId();
+      document.getElementById('form-title').textContent = 'Tambah Project & Unit Pompa Baru';
+      document.getElementById('btn-save-row').textContent = 'Simpan ke Data Project';
+      document.getElementById('btn-cancel-edit').classList.add('hidden');
+
+      const container = document.getElementById('unit-items-container');
+      container.innerHTML = '';
+      container.appendChild(createUnitCard(null));
+      updateUnitHeaders();
+    }
+
+    function loadRowIntoForm(uid) {
+      const row = state.rows.find(r => r.uid === uid);
+      if (!row) return;
+      state.editingUid = uid;
+      switchTab('input');
+
+      document.getElementById('form-title').textContent = `Edit Item (${row.id_project} - ${row.pompa})`;
+      document.getElementById('btn-save-row').textContent = 'Perbarui Data';
+      document.getElementById('btn-cancel-edit').classList.remove('hidden');
+
+      document.getElementById('f-id-project').value = row.id_project;
+      document.getElementById('f-nama-project').value = row.nama_project;
+      document.getElementById('f-klien').value = row.klien;
+      document.getElementById('f-tanggal').value = formatTanggal(row.tanggal);
+
+      const container = document.getElementById('unit-items-container');
+      container.innerHTML = '';
+      container.appendChild(createUnitCard(row));
+      updateUnitHeaders();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      ['input', 'daftar', 'rekap'].forEach(t => {
+        const sec = document.getElementById('tab-' + t);
+        if (t === tabName) sec.classList.remove('hidden');
+        else sec.classList.add('hidden');
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('border-blue-600', active);
+        btn.classList.toggle('text-blue-600', active);
+        btn.classList.toggle('font-semibold', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-slate-600', !active);
+      });
+      if (tabName === 'daftar') renderDaftar();
+      if (tabName === 'rekap') renderRekap();
+    }
+
+    function getFilteredRows() {
+      const q = (document.getElementById('filter-search').value || '').toLowerCase().trim();
+      const st = document.getElementById('filter-status').value;
+      const jn = document.getElementById('filter-jenis').value;
+      return state.rows.filter(r => {
+        if (st && r.status !== st) return false;
+        if (jn && r.jenis !== jn) return false;
+        if (q) {
+          const hay = `${r.id_project} ${r.nama_project} ${r.klien} ${r.pompa} ${r.kode_pompa} ${r.motor_final}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderDaftar() {
+      const filtered = getFilteredRows();
+      document.getElementById('daftar-count-info').textContent = `Menampilkan ${filtered.length} dari ${state.rows.length} baris item pompa.`;
+
+      const groupedEl = document.getElementById('grouped-container');
+      const flatEl = document.getElementById('flat-container');
+
+      if (state.viewMode === 'grouped') {
+        groupedEl.classList.remove('hidden');
+        flatEl.classList.add('hidden');
+
+        const groups = new Map();
+        filtered.forEach(r => {
+          const key = r.id_project || 'TANPA-ID';
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(r);
+        });
+
+        if (groups.size === 0) {
+          groupedEl.innerHTML = '<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">Tidak ada data project yang cocok dengan filter.</div>';
+          return;
+        }
+
+        const cards = [];
+        groups.forEach((items, pid) => {
+          const head = items[0];
+          const rowsHtml = items.map((it, idx) => `
+            <tr class="hover:bg-slate-50">
+              <td class="px-3 py-2 text-slate-500">${idx + 1}</td>
+              <td class="px-3 py-2 font-medium text-slate-800">${escapeHtml(it.jenis)}</td>
+              <td class="px-3 py-2">${escapeHtml(it.jumlah_pompa)}</td>
+              <td class="px-3 py-2 font-semibold text-slate-900">${escapeHtml(it.pompa)}</td>
+              <td class="px-3 py-2 text-emerald-700 font-medium">${escapeHtml(it.motor_final)}</td>
+              <td class="px-3 py-2">${escapeHtml(it.head)}</td>
+              <td class="px-3 py-2">${escapeHtml(it.capasitas)}</td>
+              <td class="px-3 py-2"><span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium border ${statusBadgeClass(it.status)}">${escapeHtml(it.status)}</span></td>
+              <td class="px-3 py-2 text-right whitespace-nowrap">
+                <button type="button" data-action="edit-row" data-uid="${it.uid}" class="text-blue-600 hover:underline font-medium mr-2">Edit</button>
+                <button type="button" data-action="delete-row" data-uid="${it.uid}" class="text-rose-600 hover:underline font-medium">Hapus</button>
+              </td>
+            </tr>
+          `).join('');
+
+          cards.push(`
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-md bg-slate-900 text-white text-xs font-bold">${escapeHtml(pid)}</span>
+                    <h3 class="text-sm font-bold text-slate-900">${escapeHtml(head.nama_project)}</h3>
+                  </div>
+                  <p class="text-xs text-slate-600 mt-1">Klien: <strong>${escapeHtml(head.klien)}</strong> &bull; Tanggal: ${escapeHtml(formatTanggal(head.tanggal) || '-')} &bull; ${items.length} unit/item</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" data-action="print-spk" data-pid="${escapeHtml(pid)}" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">
+                    Cetak SPK (Perintah Kerja)
+                  </button>
+                  <button type="button" data-action="print-laporan" data-pid="${escapeHtml(pid)}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition">
+                    Cetak Lembar Laporan
+                  </button>
+                </div>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="min-w-full text-xs text-left">
+                  <thead class="bg-white text-slate-500 border-b border-slate-100">
+                    <tr>
+                      <th class="px-3 py-2">#</th>
+                      <th class="px-3 py-2">Jenis</th>
+                      <th class="px-3 py-2">Jumlah</th>
+                      <th class="px-3 py-2">Pompa</th>
+                      <th class="px-3 py-2">Motor / Daya</th>
+                      <th class="px-3 py-2">Head</th>
+                      <th class="px-3 py-2">Capasitas</th>
+                      <th class="px-3 py-2">Status</th>
+                      <th class="px-3 py-2 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">${rowsHtml}</tbody>
+                </table>
+              </div>
+            </div>
+          `);
+        });
+        groupedEl.innerHTML = cards.join('');
+      } else {
+        groupedEl.classList.add('hidden');
+        flatEl.classList.remove('hidden');
+        const tbody = document.getElementById('flat-table-body');
+        if (filtered.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="12" class="px-4 py-8 text-center text-slate-500">Tidak ada data yang cocok.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = filtered.map(r => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 font-semibold whitespace-nowrap">${escapeHtml(r.id_project)}</td>
+            <td class="px-3 py-2">${escapeHtml(r.nama_project)}</td>
+            <td class="px-3 py-2">${escapeHtml(r.klien)}</td>
+            <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(formatTanggal(r.tanggal))}</td>
+            <td class="px-3 py-2">${escapeHtml(r.jenis)}</td>
+            <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(r.jumlah_pompa)}</td>
+            <td class="px-3 py-2 font-medium">${escapeHtml(r.pompa)}</td>
+            <td class="px-3 py-2 text-emerald-700 font-medium">${escapeHtml(r.motor_final)}</td>
+            <td class="px-3 py-2">${escapeHtml(r.head)}</td>
+            <td class="px-3 py-2">${escapeHtml(r.capasitas)}</td>
+            <td class="px-3 py-2"><span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium border ${statusBadgeClass(r.status)}">${escapeHtml(r.status)}</span></td>
+            <td class="px-3 py-2 text-right whitespace-nowrap">
+              <button type="button" data-action="edit-row" data-uid="${r.uid}" class="text-blue-600 hover:underline font-medium mr-2">Edit</button>
+              <button type="button" data-action="delete-row" data-uid="${r.uid}" class="text-rose-600 hover:underline font-medium">Hapus</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function renderRekap() {
+      const uniqueIds = new Set(state.rows.map(r => r.id_project).filter(Boolean));
+      const onProg = state.rows.filter(r => r.status === 'On Progress').length;
+      const selesai = state.rows.filter(r => r.status === 'Selesai').length;
+
+      document.getElementById('stat-unique-projects').textContent = uniqueIds.size;
+      document.getElementById('stat-total-rows').textContent = state.rows.length;
+      document.getElementById('stat-on-progress').textContent = onProg;
+      document.getElementById('stat-selesai').textContent = selesai;
+
+      const total = Math.max(state.rows.length, 1);
+
+      const statusCounts = {};
+      INITIAL_BUNDLE.status.forEach(s => statusCounts[s] = 0);
+      state.rows.forEach(r => {
+        const s = r.status || 'Lainnya';
+        statusCounts[s] = (statusCounts[s] || 0) + 1;
+      });
+      document.getElementById('rekap-status-list').innerHTML = Object.entries(statusCounts).map(([k, v]) => {
+        const pct = Math.round((v / total) * 100);
+        return `
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700">${escapeHtml(k)}</span>
+              <span class="font-semibold text-slate-900">${v} item (${pct}%)</span>
+            </div>
+            <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div class="bg-blue-600 h-2 rounded-full" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const jenisCounts = {};
+      state.rows.forEach(r => {
+        const j = r.jenis || 'TIDAK TERISI';
+        jenisCounts[j] = (jenisCounts[j] || 0) + 1;
+      });
+      const sortedJenis = Object.entries(jenisCounts).sort((a, b) => b[1] - a[1]);
+      document.getElementById('rekap-jenis-list').innerHTML = sortedJenis.map(([k, v]) => {
+        const pct = Math.round((v / total) * 100);
+        return `
+          <div class="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-0">
+            <span class="font-medium text-slate-700">${escapeHtml(k)}</span>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-semibold">${v} (${pct}%)</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openPrintModal(projectId, type) {
+      state.printProjectId = projectId;
+      state.printType = type;
+      renderPrintDocument();
+      document.getElementById('print-modal').classList.remove('hidden');
+    }
+
+    function renderPrintDocument() {
+      const pid = state.printProjectId;
+      const type = state.printType;
+      const items = state.rows.filter(r => r.id_project === pid);
+      if (items.length === 0) return;
+
+      const head = items[0];
+      const isSpk = type === 'spk';
+      const cleanTanggal = formatTanggal(head.tanggal);
+      const tahun = (cleanTanggal || '2026').slice(0, 4);
+      const docNumber = isSpk ? `SPK/${pid}/${tahun}` : `LAP/${pid}/${tahun}`;
+
+      document.getElementById('print-modal-title').textContent = isSpk
+        ? `Pratinjau Perintah Kerja (${pid})`
+        : `Pratinjau Lembar Laporan (${pid})`;
+
+      document.getElementById('btn-switch-spk').className = isSpk
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-slate-200';
+      document.getElementById('btn-switch-laporan').className = !isSpk
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-slate-200';
+
+      const rowsHtml = items.map((it, i) => `
+        <tr>
+          <td class="border border-slate-400 px-2 py-1.5 text-center">${i + 1}</td>
+          <td class="border border-slate-400 px-2 py-1.5">${escapeHtml(it.jenis)}</td>
+          <td class="border border-slate-400 px-2 py-1.5 text-center">${escapeHtml(it.jumlah_pompa)}</td>
+          <td class="border border-slate-400 px-2 py-1.5 font-semibold">${escapeHtml(it.pompa)}</td>
+          <td class="border border-slate-400 px-2 py-1.5">${escapeHtml(it.motor_final)}</td>
+          <td class="border border-slate-400 px-2 py-1.5 text-center">${escapeHtml(it.head || '-')}</td>
+          <td class="border border-slate-400 px-2 py-1.5 text-center">${escapeHtml(it.capasitas || '-')}</td>
+          <td class="border border-slate-400 px-2 py-1.5">${isSpk ? escapeHtml(it.catatan || 'Siap dirakit / cek kelengkapan') : `${escapeHtml(it.status)}${it.catatan ? ' — ' + escapeHtml(it.catatan) : ''}`}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('print-area').innerHTML = `
+        <div class="border-b-2 border-slate-900 pb-3 mb-5 flex flex-wrap justify-between items-center gap-4">
+          <div class="flex items-center gap-4">
+            <img src="${LOGO_SRC}" alt="Logo Perusahaan" class="h-14 w-auto object-contain" />
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-widest text-slate-500">Divisi Teknik &amp; Produksi Pompa</p>
+              <h2 class="text-xl font-bold uppercase tracking-tight text-slate-900 mt-0.5">
+                ${isSpk ? 'SURAT PERINTAH KERJA (SPK)' : 'LEMBAR LAPORAN PROJECT POMPA'}
+              </h2>
+            </div>
+          </div>
+          <div class="text-right text-xs">
+            <p class="font-bold text-slate-900">No. Dokumen: ${escapeHtml(docNumber)}</p>
+            <p class="text-slate-600">Tanggal Cetak: ${new Date().toISOString().slice(0, 10)}</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-x-6 gap-y-2 text-xs mb-5 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+          <div><span class="text-slate-500">ID Project:</span> <strong class="text-slate-900">${escapeHtml(pid)}</strong></div>
+          <div><span class="text-slate-500">Tanggal Project:</span> <strong class="text-slate-900">${escapeHtml(cleanTanggal || '-')}</strong></div>
+          <div><span class="text-slate-500">Nama Project:</span> <strong class="text-slate-900">${escapeHtml(head.nama_project)}</strong></div>
+          <div><span class="text-slate-500">Klien / Lokasi:</span> <strong class="text-slate-900">${escapeHtml(head.klien)}</strong></div>
+        </div>
+
+        <p class="text-xs font-semibold text-slate-700 mb-2">
+          ${isSpk ? 'Daftar Unit Pompa &amp; Motor yang Harus Dikerjakan / Disiapkan:' : 'Rincian Realisasi Spesifikasi &amp; Status Unit Project:'}
+        </p>
+
+        <table class="w-full border-collapse text-xs mb-6">
+          <thead>
+            <tr class="bg-slate-100 text-slate-800">
+              <th class="border border-slate-400 px-2 py-2 w-8">No</th>
+              <th class="border border-slate-400 px-2 py-2">Jenis Aplikasi</th>
+              <th class="border border-slate-400 px-2 py-2">Jumlah</th>
+              <th class="border border-slate-400 px-2 py-2">Tipe Pompa</th>
+              <th class="border border-slate-400 px-2 py-2">Motor / Daya Final</th>
+              <th class="border border-slate-400 px-2 py-2">Head</th>
+              <th class="border border-slate-400 px-2 py-2">Capasitas</th>
+              <th class="border border-slate-400 px-2 py-2">${isSpk ? 'Instruksi / Catatan' : 'Status &amp; Keterangan'}</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+
+        <div class="border border-slate-300 rounded-lg p-3 text-xs mb-8 min-h-[64px]">
+          <p class="font-semibold text-slate-700 mb-1">${isSpk ? 'Catatan Tambahan Workshop / Lapangan:' : 'Kesimpulan / Catatan Akhir Laporan:'}</p>
+          <p class="text-slate-600">${escapeHtml(items.map(x => x.catatan).filter(Boolean).join('; ') || '-')}</p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-6 text-center text-xs pt-4">
+          <div>
+            <p class="font-semibold text-slate-700">Dibuat Oleh,</p>
+            <div class="h-16"></div>
+            <p class="border-t border-slate-400 pt-1 mx-4 text-slate-600">Admin / Engineering</p>
+          </div>
+          <div>
+            <p class="font-semibold text-slate-700">${isSpk ? 'Dikerjakan Oleh,' : 'Diperiksa Oleh,'}</p>
+            <div class="h-16"></div>
+            <p class="border-t border-slate-400 pt-1 mx-4 text-slate-600">${isSpk ? 'Kepala Teknisi' : 'Supervisor Lapangan'}</p>
+          </div>
+          <div>
+            <p class="font-semibold text-slate-700">Disetujui Oleh,</p>
+            <div class="h-16"></div>
+            <p class="border-t border-slate-400 pt-1 mx-4 text-slate-600">Project Manager</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function exportToExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Library Excel belum termuat. Periksa koneksi internet Anda.', 'error');
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      const exportRows = state.rows.map(r => ({
+        'ID Project': r.id_project,
+        'Nama Project': r.nama_project,
+        'Klien / Lokasi': r.klien,
+        'Tanggal': formatTanggal(r.tanggal),
+        'Jenis': r.jenis,
+        'Jumlah Pompa': r.jumlah_pompa,
+        'Kode Pompa': r.kode_pompa,
+        'Pompa': r.pompa,
+        'Kode Motor': r.kode_motor,
+        'Motor / Daya (Input)': r.motor_input,
+        '[Auto] Motor / Daya Final': r.motor_final,
+        'Status': r.status,
+        'Catatan': r.catatan,
+        'Head': r.head,
+        'Capasitas': r.capasitas
+      }));
+      const ws1 = XLSX.utils.json_to_sheet(exportRows);
+      XLSX.utils.book_append_sheet(wb, ws1, 'Data_Project');
+
+      const statusCounts = {};
+      state.rows.forEach(r => { statusCounts[r.status || 'Lainnya'] = (statusCounts[r.status || 'Lainnya'] || 0) + 1; });
+      const rekapRows = Object.entries(statusCounts).map(([Status, Jumlah]) => ({ Status, Jumlah }));
+      const ws2 = XLSX.utils.json_to_sheet(rekapRows);
+      XLSX.utils.book_append_sheet(wb, ws2, 'Rekap_Project');
+
+      const fileName = `DATA_SHEET_PROJECT_EXPORT_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      showToast('Berhasil mengekspor data ke Excel (.xlsx)!');
+    }
+
+    function handleImportExcel(file) {
+      if (!file || typeof XLSX === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          const sheetName = wb.SheetNames.includes('Data_Project') ? 'Data_Project' : wb.SheetNames[0];
+          const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+          let headerIdx = raw.findIndex(row => row.some(cell => String(cell).trim().toLowerCase() === 'id project'));
+          if (headerIdx === -1) headerIdx = 0;
+
+          const headers = raw[headerIdx].map(h => String(h).trim().toLowerCase());
+          const col = (name) => headers.findIndex(h => h.includes(name));
+          const imported = [];
+          for (let i = headerIdx + 1; i < raw.length; i++) {
+            const row = raw[i];
+            const idVal = String(row[col('id project')] || '').trim();
+            const namaVal = String(row[col('nama project')] || '').trim();
+            if (!idVal && !namaVal) continue;
+            imported.push({
+              uid: makeUid(),
+              id_project: idVal,
+              nama_project: namaVal,
+              klien: String(row[col('klien')] || '').trim(),
+              tanggal: formatTanggal(row[col('tanggal')]),
+              jenis: String(row[col('jenis')] || '').trim(),
+              jumlah_pompa: String(row[col('jumlah pompa')] || '').trim(),
+              kode_pompa: String(row[col('kode pompa')] || '').trim(),
+              pompa: String(headers.indexOf('pompa') !== -1 ? row[headers.indexOf('pompa')] || '' : '').trim(),
+              kode_motor: String(row[col('kode motor')] || '').trim(),
+              motor_input: String(row[col('input')] || '').trim(),
+              motor_final: String(row[col('final')] || '').trim(),
+              status: String(row[col('status')] || 'On Progress').trim(),
+              catatan: String(row[col('catatan')] || '').trim(),
+              head: String(row[col('head')] || '').trim(),
+              capasitas: String(row[col('capasitas')] || '').trim(),
+            });
+          }
+          if (imported.length === 0) {
+            showToast('Tidak ada baris valid yang ditemukan pada file Excel.', 'error');
+            return;
+          }
+          state.rows = imported;
+          persistRows();
+          refreshProjectDatalist();
+          renderDaftar();
+          renderRekap();
+          showToast(`Berhasil mengimpor ${imported.length} baris dari Excel!`);
+        } catch (err) {
+          showToast('Gagal membaca file Excel: ' + err.message, 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // Event Wiring
+    document.addEventListener('DOMContentLoaded', () => {
+      cloudUrl = DEFAULT_CLOUD_URL || loadCloudUrl();
+      state.rows = loadInitialRows();
+      initStaticDropdowns();
+      resetForm();
+      if (cloudUrl) pullFromCloud(false);
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Auto-fill project header if existing ID typed
+      document.getElementById('f-id-project').addEventListener('change', (e) => {
+        const val = e.target.value.trim();
+        const match = state.rows.find(r => r.id_project.toLowerCase() === val.toLowerCase());
+        if (match && !state.editingUid) {
+          document.getElementById('f-nama-project').value = match.nama_project;
+          document.getElementById('f-klien').value = match.klien;
+          if (match.tanggal) document.getElementById('f-tanggal').value = match.tanggal;
+          showToast(`Header proyek ${match.id_project} diisi otomatis — silakan isi unit pompa.`, 'info');
+        }
+      });
+
+      document.getElementById('btn-next-id').addEventListener('click', () => {
+        document.getElementById('f-id-project').value = suggestNextProjectId();
+      });
+
+      // Add / Remove Unit Cards & Delegated Cascading inside #unit-items-container
+      const unitContainer = document.getElementById('unit-items-container');
+
+      document.getElementById('btn-add-unit').addEventListener('click', () => {
+        unitContainer.appendChild(createUnitCard(null));
+        updateUnitHeaders();
+      });
+
+      unitContainer.addEventListener('click', (e) => {
+        const removeBtn = e.target.closest('[data-action="remove-unit"]');
+        if (!removeBtn) return;
+        const cards = unitContainer.querySelectorAll('.unit-card');
+        if (cards.length <= 1) return;
+        removeBtn.closest('.unit-card').remove();
+        updateUnitHeaders();
+      });
+
+      unitContainer.addEventListener('change', (e) => {
+        const card = e.target.closest('.unit-card');
+        if (!card) return;
+        const field = e.target.dataset.field;
+        if (field === 'jenis' || field === 'kode_pompa' || field === 'kode_motor') {
+          updateCardCascading(card, false);
+        } else if (field === 'pompa_select' || field === 'motor_select') {
+          syncCardMotorFinalOnly(card);
+        }
+      });
+
+      unitContainer.addEventListener('input', (e) => {
+        const card = e.target.closest('.unit-card');
+        if (!card) return;
+        if (e.target.dataset.field === 'motor_manual') {
+          syncCardMotorFinalOnly(card);
+        }
+      });
+
+      document.getElementById('btn-reset-form').addEventListener('click', resetForm);
+      document.getElementById('btn-cancel-edit').addEventListener('click', resetForm);
+
+      // Form Submit (handles 1 or multiple unit cards)
+      document.getElementById('project-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const idProject = document.getElementById('f-id-project').value.trim();
+        const namaProject = document.getElementById('f-nama-project').value.trim();
+        const klien = document.getElementById('f-klien').value.trim();
+        const tanggal = document.getElementById('f-tanggal').value;
+
+        const cards = Array.from(unitContainer.querySelectorAll('.unit-card'));
+        const newPayloads = cards.map((card, idx) => {
+          const jenis = card.querySelector('[data-field="jenis"]').value;
+          const kodePompa = card.querySelector('[data-field="kode_pompa"]').value;
+          const isPompaMan = kodePompa === 'LAINNYA' || jenis === 'LAINNYA';
+          const pompa = isPompaMan
+            ? card.querySelector('[data-field="pompa_manual"]').value.trim()
+            : card.querySelector('[data-field="pompa_select"]').value;
+
+          const isAuto = Boolean(INITIAL_BUNDLE.pompa_auto_daya[kodePompa]) && jenis !== 'LAINNYA';
+          const kodeMotor = isAuto ? '' : card.querySelector('[data-field="kode_motor"]').value;
+          const isMotorMan = jenis === 'LAINNYA' || kodePompa === 'LAINNYA' || kodeMotor === 'OTHER';
+          const motorInput = isAuto ? '' : (isMotorMan ? card.querySelector('[data-field="motor_manual"]').value.trim() : card.querySelector('[data-field="motor_select"]').value);
+          const motorFinal = card.querySelector('[data-field="motor_final"]').value;
+
+          return {
+            uid: (state.editingUid && idx === 0) ? state.editingUid : makeUid(),
+            id_project: idProject,
+            nama_project: namaProject,
+            klien: klien,
+            tanggal: tanggal,
+            jenis,
+            jumlah_pompa: card.querySelector('[data-field="jumlah_pompa"]').value,
+            kode_pompa: kodePompa,
+            pompa,
+            kode_motor: kodeMotor,
+            motor_input: motorInput,
+            motor_final: motorFinal,
+            status: card.querySelector('[data-field="status"]').value,
+            catatan: card.querySelector('[data-field="catatan"]').value.trim(),
+            head: card.querySelector('[data-field="head"]').value.trim(),
+            capasitas: card.querySelector('[data-field="capasitas"]').value.trim()
+          };
+        });
+
+        if (state.editingUid) {
+          const idx = state.rows.findIndex(r => r.uid === state.editingUid);
+          if (idx !== -1) state.rows[idx] = newPayloads[0];
+          if (newPayloads.length > 1) {
+            for (let i = newPayloads.length - 1; i >= 1; i--) {
+              state.rows.unshift(newPayloads[i]);
+            }
+          }
+          showToast(`Data ${idProject} berhasil diperbarui (${newPayloads.length} unit)!`);
+        } else {
+          for (let i = newPayloads.length - 1; i >= 0; i--) {
+            state.rows.unshift(newPayloads[i]);
+          }
+          showToast(`${newPayloads.length} unit pompa untuk ${idProject} berhasil disimpan!`);
+        }
+
+        persistRows();
+        refreshProjectDatalist();
+        resetForm();
+      });
+
+      // Filters & View Mode
+      document.getElementById('filter-search').addEventListener('input', renderDaftar);
+      document.getElementById('filter-status').addEventListener('change', renderDaftar);
+      document.getElementById('filter-jenis').addEventListener('change', renderDaftar);
+
+      document.getElementById('view-grouped-btn').addEventListener('click', () => {
+        state.viewMode = 'grouped';
+        document.getElementById('view-grouped-btn').className = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm';
+        document.getElementById('view-flat-btn').className = 'px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900';
+        renderDaftar();
+      });
+      document.getElementById('view-flat-btn').addEventListener('click', () => {
+        state.viewMode = 'flat';
+        document.getElementById('view-flat-btn').className = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-sm';
+        document.getElementById('view-grouped-btn').className = 'px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900';
+        renderDaftar();
+      });
+
+      // Delegated Actions on Daftar Tab
+      document.getElementById('tab-daftar').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        if (action === 'edit-row') loadRowIntoForm(btn.dataset.uid);
+        else if (action === 'delete-row') {
+          const uid = btn.dataset.uid;
+          openConfirm('Hapus item pompa ini dari daftar project?', () => {
+            state.rows = state.rows.filter(r => r.uid !== uid);
+            persistRows();
+            refreshProjectDatalist();
+            renderDaftar();
+            showToast('Item berhasil dihapus.', 'info');
+          });
+        } else if (action === 'print-spk') {
+          openPrintModal(btn.dataset.pid, 'spk');
+        } else if (action === 'print-laporan') {
+          openPrintModal(btn.dataset.pid, 'laporan');
+        }
+      });
+
+      // Confirm modal
+      document.getElementById('confirm-cancel').addEventListener('click', closeConfirm);
+      document.getElementById('confirm-ok').addEventListener('click', () => {
+        if (confirmCallback) confirmCallback();
+        closeConfirm();
+      });
+
+      // Print modal
+      document.getElementById('btn-close-print').addEventListener('click', () => {
+        document.getElementById('print-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-switch-spk').addEventListener('click', () => {
+        state.printType = 'spk';
+        renderPrintDocument();
+      });
+      document.getElementById('btn-switch-laporan').addEventListener('click', () => {
+        state.printType = 'laporan';
+        renderPrintDocument();
+      });
+      document.getElementById('btn-do-print').addEventListener('click', () => window.print());
+
+      // Excel Import / Export / Reset
+      document.getElementById('btn-export-excel').addEventListener('click', exportToExcel);
+      document.getElementById('import-excel-input').addEventListener('change', (e) => {
+        if (e.target.files[0]) handleImportExcel(e.target.files[0]);
+        e.target.value = '';
+      });
+      document.getElementById('btn-reset-data').addEventListener('click', () => {
+        openConfirm('Kembalikan seluruh data ke isi asli file DATA SHEET PROJECT.xlsx (161 baris)?', () => {
+          state.rows = INITIAL_BUNDLE.projects.map(p => ({ ...p, uid: makeUid() }));
+          persistRows();
+          refreshProjectDatalist();
+          renderDaftar();
+          renderRekap();
+          showToast('Data dikembalikan ke kondisi awal Excel.');
+        });
+      });
+    });
+  </script>
+</body>
+</html>
